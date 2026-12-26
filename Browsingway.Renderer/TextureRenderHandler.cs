@@ -1,3 +1,4 @@
+using Browsingway.Common;
 using Browsingway.Common.Ipc;
 using CefSharp;
 using CefSharp.Enums;
@@ -7,6 +8,7 @@ using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Range = CefSharp.Structs.Range;
 using Size = System.Drawing.Size;
 
@@ -20,7 +22,7 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 	// TODO: replace with lockless implementation
 	private readonly object _renderLock = new();
 
-	// TODO: remove me
+	// The current view with straight alpha, also used to look up the alpha at the cursor
 	private byte[] _alphaLookupBuffer = Array.Empty<byte>();
 	private int _alphaLookupBufferHeight;
 	private int _alphaLookupBufferWidth;
@@ -35,6 +37,7 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 	private Rect _popupRect;
 	private ID3D11Texture2D* _popupTexture;
 	private bool _popupVisible;
+	private byte[] _popupBuffer = Array.Empty<byte>();
 	private ID3D11Texture2D* _sharedTexture;
 
 	private IntPtr _sharedTextureHandle = IntPtr.Zero;
@@ -142,34 +145,41 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 				throw new Exception($"Target texture is null for paint type {type}");
 			}
 
-			// keep buffer to make alpha checks later on.
-			// TODO: make this a back and front buffer to atomic swap them
-			if (type == PaintElementType.View)
-			{
-				// check if lookup buffer is big enough
-				int requiredBufferSize = width * height * _bytesPerPixel;
-				_alphaLookupBufferWidth = width;
-				_alphaLookupBufferHeight = height;
-				if (_alphaLookupBuffer.Length < requiredBufferSize)
-				{
-					_alphaLookupBuffer = new byte[width * height * _bytesPerPixel];
-				}
-
-				fixed (void* dstBuffer = _alphaLookupBuffer)
-				{
-					Buffer.MemoryCopy(buffer.ToPointer(), dstBuffer, _alphaLookupBuffer.Length, requiredBufferSize);
-				}
-			}
-
 			// Calculate offset multipliers for the current buffer
 			int rowPitch = width * _bytesPerPixel;
 			int depthPitch = rowPitch * height;
+
+			// Only the changed part has to be converted, unless the buffer is new
+			Rect convertRect = dirtyRect;
+			byte[] pixels;
+			if (type == PaintElementType.View)
+			{
+				if (_alphaLookupBufferWidth != width || _alphaLookupBufferHeight != height)
+				{
+					_alphaLookupBuffer = new byte[depthPitch];
+					_alphaLookupBufferWidth = width;
+					_alphaLookupBufferHeight = height;
+					convertRect = new Rect(0, 0, width, height);
+				}
+
+				pixels = _alphaLookupBuffer;
+			}
+			else
+			{
+				if (_popupBuffer.Length < depthPitch)
+				{
+					_popupBuffer = new byte[depthPitch];
+				}
+
+				pixels = _popupBuffer;
+			}
+
+			ConvertToStraightAlpha(buffer, pixels, rowPitch, height, convertRect);
 
 			// Build the destination region for the dirty rect that we'll draw to
 			D3D11_TEXTURE2D_DESC texDesc;
 			targetTexture->GetDesc(&texDesc);
 
-			IntPtr sourceRegionPtr = buffer + (dirtyRect.X * _bytesPerPixel) + (dirtyRect.Y * rowPitch);
 			D3D11_BOX destinationBox = new()
 			{
 				top = (uint)Math.Min(dirtyRect.Y, (int)texDesc.Height),
@@ -184,13 +194,16 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 			ID3D11DeviceContext* context;
 			DxHandler.Device->GetImmediateContext(&context);
 
-			context->UpdateSubresource(
-				(ID3D11Resource*)targetTexture,
-				0,
-				&destinationBox,
-				sourceRegionPtr.ToPointer(),
-				(uint)rowPitch,
-				(uint)depthPitch);
+			fixed (byte* source = pixels)
+			{
+				context->UpdateSubresource(
+					(ID3D11Resource*)targetTexture,
+					0,
+					&destinationBox,
+					source + (dirtyRect.X * _bytesPerPixel) + (dirtyRect.Y * rowPitch),
+					(uint)rowPitch,
+					(uint)depthPitch);
+			}
 
 			// composite final picture
 			// draw view layer, first
@@ -242,6 +255,19 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 		if (readyHandle != IntPtr.Zero)
 		{
 			TextureReady?.Invoke(this, readyHandle);
+		}
+	}
+
+	private static void ConvertToStraightAlpha(IntPtr source, byte[] destination, int rowPitch, int height, Rect rect)
+	{
+		int start = Math.Clamp(rect.X * _bytesPerPixel, 0, rowPitch);
+		int length = Math.Clamp((rect.X + rect.Width) * _bytesPerPixel, start, rowPitch) - start;
+		int end = Math.Min(rect.Y + rect.Height, height);
+		for (int y = Math.Max(rect.Y, 0); y < end; y++)
+		{
+			int offset = (y * rowPitch) + start;
+			ReadOnlySpan<byte> sourceRow = new((byte*)source + offset, length);
+			StraightAlpha.Convert(MemoryMarshal.Cast<byte, uint>(sourceRow), MemoryMarshal.Cast<byte, uint>(destination.AsSpan(offset, length)));
 		}
 	}
 

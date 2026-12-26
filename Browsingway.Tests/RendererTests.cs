@@ -71,7 +71,46 @@ public sealed partial class RendererTests : IDisposable
 	}
 
 	[RendererFact]
-	public void OverlaysStayTransparent()
+	public void OverlaysStayTransparent() => Assert.Equal(0u, PaintPage("/empty"));
+
+	[RendererFact]
+	public void HalfTransparentContentKeepsItsColor()
+	{
+		_server.Page("/half", "<body style='margin: 0; background: rgba(255, 255, 255, 0.5)'>");
+
+		Assert.Equal($"{0x80FFFFFF:X8}", $"{PaintPage("/half"):X8}");
+	}
+
+	[RendererFact]
+	public void PartialUpdatesKeepTheRestOfThePicture()
+	{
+		_server.Page("/partial",
+			"""
+			<body style="margin: 0; background: rgba(255, 255, 255, 0.5)">
+			<div id="box" style="width: 40px; height: 40px"></div>
+			<script>setTimeout(() => { box.style.background = 'rgb(255, 0, 0)'; fetch('/changed'); }, 1500)</script>
+			""");
+		ulong handle = 0;
+		void OnTexture(UpdateTextureMessage msg)
+		{
+			if (new Guid(msg.Guid.Span) == _guid) handle = msg.TextureHandle;
+		}
+
+		_fixture.Rpc.UpdateTexture += OnTexture;
+		Sync("/partial");
+		_fixture.WaitUntil(() => _server.Hits("/changed") > 0, "the box has changed");
+		_fixture.Run(0.5);
+		_fixture.Rpc.UpdateTexture -= OnTexture;
+
+		using UI.ImGuiSharedTexture texture = new((TerraFX.Interop.Windows.HANDLE)handle);
+		Assert.Equal($"{0xFFFF0000:X8}", $"{_fixture.Graphics.ReadPixel(texture, 10, 10):X8}");
+		Assert.Equal($"{0x80FFFFFF:X8}", $"{_fixture.Graphics.ReadPixel(texture, 200, 200):X8}");
+	}
+
+	/// <summary>
+	/// Gets a pixel of the first complete picture.
+	/// </summary>
+	private uint PaintPage(string path)
 	{
 		uint? pixel = null;
 		void OnTexture(UpdateTextureMessage msg)
@@ -82,11 +121,17 @@ public sealed partial class RendererTests : IDisposable
 		}
 
 		_fixture.Rpc.UpdateTexture += OnTexture;
-		Sync("/empty");
+		Sync(path);
+		_fixture.WaitUntil(() => _server.Hits(path) > 0, "the page is open");
+		_fixture.Run(0.5);
+
+		// The first picture may be from before the page was loaded, resizing gives a new one
+		pixel = null;
+		Sync(path, 410);
 		_fixture.WaitUntil(() => pixel != null, "the page is painted");
 		_fixture.Rpc.UpdateTexture -= OnTexture;
 
-		Assert.Equal(0u, pixel);
+		return pixel!.Value;
 	}
 
 	[RendererFact]
