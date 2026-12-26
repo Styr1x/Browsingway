@@ -80,9 +80,9 @@ public sealed class DependencyManager : IDisposable
 		}
 	}
 
-	private static bool DependencyMissing(Dependency dependency)
+	private bool DependencyMissing(Dependency dependency)
 	{
-		string versionFilePath = Path.Combine(GetDependencyPathStatic(dependency), "VERSION");
+		string versionFilePath = Path.Combine(GetDependencyPath(dependency), "VERSION");
 
 		try
 		{
@@ -215,13 +215,6 @@ public sealed class DependencyManager : IDisposable
 	{
 		string localDebug = Path.Combine(_debugCheckDir, dependency.Directory);
 		return Directory.Exists(localDebug) ? localDebug : Path.Combine(_dependencyDir, dependency.Directory);
-	}
-
-	private static string GetDependencyPathStatic(Dependency dependency)
-	{
-		// For static context (DependencyMissing), we can't check debug path
-		return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-			"XIVLauncher", "pluginConfigs", "Browsingway", "dependencies", dependency.Directory);
 	}
 
 	public enum ViewMode
