@@ -24,6 +24,7 @@ internal class Overlay : IDisposable
 	private string _customJs;
 	private readonly bool _isBrowserTab;
 	private bool _paused;
+	private MouseButton _pressedButtons;
 
 	public event EventHandler<string>? AddressChanged;
 	public event EventHandler<string>? TitleChanged;
@@ -279,22 +280,31 @@ internal class Overlay : IDisposable
 		// Update the renderer's concept of the mouse cursor
 		RenderHandler.SetMousePosition(cursor.X, cursor.Y);
 
-		MouseEvent evt = new(cursor.X, cursor.Y, DecodeInputModifier(msg.Modifier));
+		// Pages only recognize drags (text selection, sliders, ...) if moves contain the held buttons
+		CefEventFlags modifier = DecodeInputModifier(msg.Modifier);
+		MouseEvent CreateEvent() => new(cursor.X, cursor.Y, modifier | DecodeHeldButtons(_pressedButtons));
 
 		IBrowserHost? host = _browser.GetBrowserHost();
 
 		// Ensure the mouse position is up to date
-		host.SendMouseMoveEvent(evt, msg.Leaving);
+		host.SendMouseMoveEvent(CreateEvent(), msg.Leaving);
+		if (msg.Leaving)
+		{
+			// Releases outside of an overlay are not reported
+			_pressedButtons = MouseButton.None;
+		}
 
 		// Fire any relevant click events
 		List<MouseButtonType> doubleClicks = DecodeMouseButtons(msg.Double);
+		_pressedButtons |= msg.Down;
 		DecodeMouseButtons(msg.Down)
-			.ForEach(button => host.SendMouseClickEvent(evt, button, false, doubleClicks.Contains(button) ? 2 : 1));
-		DecodeMouseButtons(msg.Up).ForEach(button => host.SendMouseClickEvent(evt, button, true, 1));
+			.ForEach(button => host.SendMouseClickEvent(CreateEvent(), button, false, doubleClicks.Contains(button) ? 2 : 1));
+		_pressedButtons &= ~msg.Up;
+		DecodeMouseButtons(msg.Up).ForEach(button => host.SendMouseClickEvent(CreateEvent(), button, true, 1));
 
 		// CEF treats the wheel delta as mode 0, pixels. Bump up the numbers to match typical in-_browser experience.
 		int deltaMult = 100;
-		host.SendMouseWheelEvent(evt, (int)msg.WheelX * deltaMult, (int)msg.WheelY * deltaMult);
+		host.SendMouseWheelEvent(CreateEvent(), (int)msg.WheelX * deltaMult, (int)msg.WheelY * deltaMult);
 	}
 
 	public void HandleKeyEvent(KeyEventMessage request)
@@ -320,6 +330,18 @@ internal class Overlay : IDisposable
 		if ((buttons & MouseButton.Secondary) == MouseButton.Secondary) { result.Add(MouseButtonType.Right); }
 
 		if ((buttons & MouseButton.Tertiary) == MouseButton.Tertiary) { result.Add(MouseButtonType.Middle); }
+
+		return result;
+	}
+
+	private static CefEventFlags DecodeHeldButtons(MouseButton buttons)
+	{
+		CefEventFlags result = CefEventFlags.None;
+		if ((buttons & MouseButton.Primary) == MouseButton.Primary) { result |= CefEventFlags.LeftMouseButton; }
+
+		if ((buttons & MouseButton.Secondary) == MouseButton.Secondary) { result |= CefEventFlags.RightMouseButton; }
+
+		if ((buttons & MouseButton.Tertiary) == MouseButton.Tertiary) { result |= CefEventFlags.MiddleMouseButton; }
 
 		return result;
 	}

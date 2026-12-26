@@ -2,6 +2,8 @@
 using FlatSharp;
 using SharedMemory;
 using System;
+using System.Collections.Concurrent;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Browsingway.Common;
@@ -10,20 +12,48 @@ public class IpcBase : IDisposable
 {
 	private readonly RpcBuffer _buffer;
 
+	// The buffer blocks the caller for up to a second per message once the other side stops reading (hang, breakpoint).
+	// Messages are therefore sent from a separate thread, the game must never wait for the renderer.
+	private readonly BlockingCollection<(byte[] Data, TaskCompletionSource<Task<RpcResponse>> Sent)> _sendQueue = new();
+
 	protected IpcBase(string name)
 	{
 		_buffer = new RpcBuffer(name, (msgId, data) =>
 		{
 			HandleCall(RpcCall.Serializer.Parse(data));
 		});
+
+		new Thread(SendLoop) { IsBackground = true, Name = $"{name} sender" }.Start();
 	}
-	
+
+	private void SendLoop()
+	{
+		foreach ((byte[] data, TaskCompletionSource<Task<RpcResponse>> sent) in _sendQueue.GetConsumingEnumerable())
+		{
+			try
+			{
+				sent.SetResult(_buffer.RemoteRequestAsync(data));
+			}
+			catch (Exception e)
+			{
+				sent.SetException(e);
+			}
+		}
+	}
+
+	private async Task<RpcResponse> Send(byte[] data)
+	{
+		TaskCompletionSource<Task<RpcResponse>> sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		_sendQueue.Add((data, sent));
+		return await await sent.Task;
+	}
+
 	protected async Task SendCall(IFlatBufferSerializable msg)
 	{
 		int maxSize = msg.Serializer.GetMaxSize(msg);
 		byte[] buffer = new byte[maxSize];
 		int bytesWritten = msg.Serializer.Write(buffer, msg);
-		await _buffer.RemoteRequestAsync(buffer[..bytesWritten]);
+		await Send(buffer[..bytesWritten]);
 	}
 	
 	protected async Task<T?> SendCall<T>(IFlatBufferSerializable msg) where T : class, IFlatBufferSerializable, new()
@@ -31,7 +61,7 @@ public class IpcBase : IDisposable
 		int maxSize = msg.Serializer.GetMaxSize(msg);
 		byte[] buffer = new byte[maxSize];
 		int bytesWritten = msg.Serializer.Write(buffer, msg);
-		var response = await _buffer.RemoteRequestAsync(buffer[..bytesWritten]);
+		var response = await Send(buffer[..bytesWritten]);
 		if (!response.Success)
 			return null;
 
@@ -45,6 +75,7 @@ public class IpcBase : IDisposable
 
 	public void Dispose()
 	{
+		_sendQueue.CompleteAdding();
 		_buffer.Dispose();
 	}
 }

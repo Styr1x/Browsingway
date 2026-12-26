@@ -6,6 +6,7 @@ using CefSharp.Structs;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Range = CefSharp.Structs.Range;
 using Size = System.Drawing.Size;
 
@@ -219,6 +220,14 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 			}
 
 			context->Flush();
+
+			if (_textureReadyPending && type == PaintElementType.View && CoversSharedTexture(width, height))
+			{
+				WaitForGpu(context);
+				_textureReadyPending = false;
+				readyHandle = SharedTextureHandle;
+			}
+
 			context->Release();
 
 			// Rendering is complete, clean up any obsolete textures
@@ -228,18 +237,35 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 			{
 				((ID3D11Texture2D*)texPtr)->Release();
 			}
-
-			if (_textureReadyPending && type == PaintElementType.View && CoversSharedTexture(width, height))
-			{
-				_textureReadyPending = false;
-				readyHandle = SharedTextureHandle;
-			}
 		}
 
 		if (readyHandle != IntPtr.Zero)
 		{
 			TextureReady?.Invoke(this, readyHandle);
 		}
+	}
+
+	/// <summary>
+	/// Waits until the GPU has executed everything so far. Flush only submits the work, and the game's device is not
+	/// synchronized with ours: it could still see a blank texture.
+	/// </summary>
+	private static void WaitForGpu(ID3D11DeviceContext* context)
+	{
+		D3D11_QUERY_DESC desc = new() { Query = D3D11_QUERY.D3D11_QUERY_EVENT };
+		ID3D11Query* query;
+		if (DxHandler.Device->CreateQuery(&desc, &query).FAILED)
+		{
+			return;
+		}
+
+		context->End((ID3D11Asynchronous*)query);
+		Stopwatch stopwatch = Stopwatch.StartNew();
+		while (context->GetData((ID3D11Asynchronous*)query, null, 0, 0) == S.S_FALSE && stopwatch.ElapsedMilliseconds < 100)
+		{
+			Thread.Yield();
+		}
+
+		query->Release();
 	}
 
 	/// <summary>
