@@ -47,7 +47,7 @@
 			<ExcludeAssets>contentFiles;native</ExcludeAssets>
 			<IncludeAssets>runtime; compile; build; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="SharedMemory" Version="2.3.2" />
+		<PackageReference Include="SharedMemory" Version="2.5.0" />
 	</ItemGroup>
 
 	<Target Name="WinRes" AfterTargets="PostBuildEvent">

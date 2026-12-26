@@ -22,9 +22,9 @@
       },
       "SharedMemory": {
         "type": "Direct",
-        "requested": "[2.3.2, )",
-        "resolved": "2.3.2",
-        "contentHash": "hH34Y9xzvdJpgf/vwyWE/zYlY4BdQS3Zolfdg+8hV9A+UQRsBWyBS62kcLO55mF4etmMoL0PswEbT3lVXJSlFw=="
+        "requested": "[2.5.0, )",
+        "resolved": "2.5.0",
+        "contentHash": "fqoWGa5Sqt55Jfv7rqPHpy1g9TYO0U42tqeWJERdeMqb0bL0HDaS2+n+KIH2l5T0MLDjMrlAqVaXcL83TsHqvg=="
       },
       "chromiumembeddedframework.runtime": {
         "type": "Transitive",
@@ -40,7 +40,7 @@
         "type": "Project",
         "dependencies": {
           "FlatSharp.Runtime": "[7.9.0, )",
-          "SharedMemory": "[2.3.2, )"
+          "SharedMemory": "[2.5.0, )"
         }
       }
     },

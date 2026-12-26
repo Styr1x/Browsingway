@@ -10,21 +10,19 @@ namespace Browsingway.Common;
 
 public class IpcBase : IDisposable
 {
-	// Upper limit for waiting on the previous message, e.g. if the renderer crashed before confirming it
-	private const int ConfirmationTimeoutMs = 1000;
-
 	private readonly RpcBuffer _buffer;
 
-	// The buffer blocks the caller for up to a second per message once the other side stops reading (hang, breakpoint).
+	// The buffer blocks the caller once it is full, e.g. if the other side hangs or is stopped at a breakpoint.
 	// Messages are therefore sent from a separate thread, the game must never wait for the renderer.
 	private readonly BlockingCollection<(byte[] Data, TaskCompletionSource<Task<RpcResponse>> Sent)> _sendQueue = new();
 
 	protected IpcBase(string name)
 	{
+		// Without Ordered every message is handled in its own task, so they can overtake each other (e.g. keys while typing)
 		_buffer = new RpcBuffer(name, (msgId, data) =>
 		{
 			HandleCall(RpcCall.Serializer.Parse(data));
-		});
+		}, new RpcBufferOptions { Dispatch = RpcDispatch.Ordered });
 
 		new Thread(SendLoop) { IsBackground = true, Name = $"{name} sender" }.Start();
 	}
@@ -35,16 +33,11 @@ public class IpcBase : IDisposable
 		{
 			try
 			{
-				Task<RpcResponse> response = _buffer.RemoteRequestAsync(data);
-				sent.SetResult(response);
-
-				// The receiver handles every message in its own task, so they can overtake each other (e.g. keys while typing).
-				// Messages are confirmed after they were handled: waiting for that keeps the order.
-				Task.WaitAny([response], ConfirmationTimeoutMs);
+				sent.SetResult(_buffer.RemoteRequestAsync(data));
 			}
 			catch (Exception e)
 			{
-				sent.TrySetException(e);
+				sent.SetException(e);
 			}
 		}
 	}

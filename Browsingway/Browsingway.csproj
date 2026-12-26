@@ -22,7 +22,7 @@
 	</ItemGroup>
 	
 	<ItemGroup>
-		<PackageReference Include="SharedMemory" Version="2.3.2" />
+		<PackageReference Include="SharedMemory" Version="2.5.0" />
 	</ItemGroup>
 
 	<ItemGroup>
