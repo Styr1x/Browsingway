@@ -25,10 +25,12 @@ internal class Overlay : IDisposable
 	private readonly bool _isBrowserTab;
 	private bool _paused;
 	private MouseButton _pressedButtons;
+	private volatile int _faviconVersion; // changes when a pending favicon is outdated
+	private (string Url, byte[] Pixels)? _lastFavicon;
 
 	public event EventHandler<string>? AddressChanged;
 	public event EventHandler<string>? TitleChanged;
-	public event EventHandler<string>? FaviconUrlChanged;
+	public event EventHandler<byte[]>? FaviconLoaded;
 	public event EventHandler<string>? OpenTabRequested;
 
 	public Overlay(string id, string url, float zoom, bool muted, int framerate, string customCss, string customJs,
@@ -120,14 +122,11 @@ internal class Overlay : IDisposable
 
 		var displayHandler = new DisplayHandler();
 		displayHandler.TitleChanged += (_, title) => TitleChanged?.Invoke(this, title);
-		displayHandler.FaviconUrlChanged += (_, urls) =>
+		if (_isBrowserTab)
 		{
-			// Use the first favicon URL if available
-			if (urls.Count > 0)
-			{
-				FaviconUrlChanged?.Invoke(this, urls[0]);
-			}
-		};
+			displayHandler.FaviconUrlChanged += (_, urls) => LoadFavicon([.. urls]);
+		}
+
 		_browser.DisplayHandler = displayHandler;
 
 		if (_isBrowserTab)
@@ -161,7 +160,11 @@ internal class Overlay : IDisposable
 			}
 		};
 
-		_browser.AddressChanged += (_, args) => AddressChanged?.Invoke(this, args.Address);
+		_browser.AddressChanged += (_, args) =>
+		{
+			_faviconVersion++;
+			AddressChanged?.Invoke(this, args.Address);
+		};
 
 		BrowserSettings browserSettings = new() {WindowlessFrameRate = _framerate};
 		if (_isBrowserTab)
@@ -175,6 +178,39 @@ internal class Overlay : IDisposable
 
 		browserSettings.Dispose();
 		windowInfo.Dispose();
+	}
+
+	/// <summary>
+	/// Loads the first usable favicon.
+	/// </summary>
+	private async void LoadFavicon(string[] urls)
+	{
+		int version = ++_faviconVersion;
+		foreach (string url in urls.Take(5))
+		{
+			byte[]? pixels = null;
+			try
+			{
+				// Chromium reports it again after navigating inside of a page
+				pixels = _lastFavicon is { } last && last.Url == url ? last.Pixels : await FaviconLoader.LoadAsync(_browser!, url);
+			}
+			catch (Exception e)
+			{
+				Console.WriteLine($"Could not load favicon: {e.Message}");
+			}
+
+			if (version != _faviconVersion)
+			{
+				return;
+			}
+
+			if (pixels != null)
+			{
+				_lastFavicon = (url, pixels);
+				FaviconLoaded?.Invoke(this, pixels);
+				return;
+			}
+		}
 	}
 
 	public void InjectUserCss(string css)

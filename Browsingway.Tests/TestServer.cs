@@ -12,7 +12,7 @@ internal sealed class TestServer : IDisposable
 {
 	private readonly HttpListener _listener = new();
 	private readonly ConcurrentDictionary<string, int> _hits = new();
-	private readonly ConcurrentDictionary<string, string> _pages = new();
+	private readonly ConcurrentDictionary<string, (string Type, byte[] Data)> _files = new();
 	private readonly ConcurrentDictionary<string, string> _redirects = new();
 	private readonly ConcurrentDictionary<string, System.Collections.Specialized.NameValueCollection> _headers = new();
 	private readonly string _root;
@@ -41,7 +41,12 @@ internal sealed class TestServer : IDisposable
 
 	public TestServer Page(string path, string html)
 	{
-		_pages[path] = html;
+		return File(path, "text/html", Encoding.UTF8.GetBytes(html));
+	}
+
+	public TestServer File(string path, string type, byte[] data)
+	{
+		_files[path] = (type, data);
 		return this;
 	}
 
@@ -69,8 +74,9 @@ internal sealed class TestServer : IDisposable
 				}
 				else
 				{
-					context.Response.ContentType = path.EndsWith(".png") ? "image/png" : "text/html";
-					await context.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(_pages.GetValueOrDefault(path, "")));
+					(string type, byte[] data) = _files.GetValueOrDefault(path, ("text/html", []));
+					context.Response.ContentType = type;
+					await context.Response.OutputStream.WriteAsync(data);
 				}
 
 				context.Response.Close();

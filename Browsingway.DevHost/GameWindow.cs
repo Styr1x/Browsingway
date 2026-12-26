@@ -94,29 +94,43 @@ internal sealed unsafe class GameWindow : Form
 	}
 
 	/// <summary>
-	/// Uploads an image, see <see cref="FakeDalamud.TextureLoader"/>.
+	/// Uploads an image file, see <see cref="FakeDalamud.ImageLoader"/>.
 	/// </summary>
-	public (ImTextureID Handle, Action Release) LoadTexture(ReadOnlyMemory<byte> image)
+	public (ImTextureID Handle, Action Release) LoadImage(string path)
 	{
-		using MemoryStream stream = new(image.ToArray());
-		using Bitmap bitmap = new(stream);
+		using Bitmap bitmap = new(path);
 		BitmapData pixels = bitmap.LockBits(new Rectangle(Point.Empty, bitmap.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+		try
+		{
+			return CreateTexture(bitmap.Width, bitmap.Height, DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM, new ReadOnlySpan<byte>((void*)pixels.Scan0, pixels.Stride * pixels.Height));
+		}
+		finally
+		{
+			bitmap.UnlockBits(pixels);
+		}
+	}
 
+	/// <summary>
+	/// Uploads pixels with 4 bytes each, see <see cref="FakeDalamud.PixelLoader"/>.
+	/// </summary>
+	public (ImTextureID Handle, Action Release) CreateTexture(int width, int height, DXGI_FORMAT format, ReadOnlySpan<byte> pixels)
+	{
 		D3D11_TEXTURE2D_DESC desc = new()
 		{
-			Width = (uint)bitmap.Width, Height = (uint)bitmap.Height, MipLevels = 1, ArraySize = 1, Format = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
+			Width = (uint)width, Height = (uint)height, MipLevels = 1, ArraySize = 1, Format = format,
 			SampleDesc = new DXGI_SAMPLE_DESC { Count = 1 }, BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE
 		};
-		D3D11_SUBRESOURCE_DATA data = new() { pSysMem = (void*)pixels.Scan0, SysMemPitch = (uint)pixels.Stride };
 		ID3D11Texture2D* texture;
-		Device->CreateTexture2D(&desc, &data, &texture).ThrowIfFailed();
-		bitmap.UnlockBits(pixels);
+		fixed (byte* data = pixels)
+		{
+			D3D11_SUBRESOURCE_DATA content = new() { pSysMem = data, SysMemPitch = (uint)width * 4 };
+			Device->CreateTexture2D(&desc, &content, &texture).ThrowIfFailed();
+		}
 
 		ID3D11ShaderResourceView* view;
 		Device->CreateShaderResourceView((ID3D11Resource*)texture, null, &view).ThrowIfFailed();
 		texture->Release();
 		nint handle = (nint)view;
-
 		return (new ImTextureID(handle), () => _unusedTextures.Enqueue(handle));
 	}
 

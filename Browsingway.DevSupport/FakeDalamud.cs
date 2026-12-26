@@ -62,11 +62,11 @@ internal sealed class FakeDalamud
 					return null;
 				})),
 			TextureProvider = Fake.Create<ITextureProvider>(
-				("CreateFromImageAsync", a => Task.Run(() => CreateCountedTexture((ReadOnlyMemory<byte>)a[0]!))),
+				("CreateFromRawAsync", a => Task.Run(() => CreateRawTexture((RawImageSpecification)a[0]!, (ReadOnlyMemory<byte>)a[1]!))),
 				("GetFromFile", a =>
 				{
 					string path = a[0] as string ?? ((FileInfo)a[0]!).FullName;
-					Lazy<IDalamudTextureWrap> texture = new(() => CreateTexture(File.ReadAllBytes(path)));
+					Lazy<IDalamudTextureWrap> texture = new(() => CreateTexture(ImageLoader?.Invoke(path)));
 					return Fake.Create<ISharedImmediateTexture>(("GetWrapOrEmpty", _ => texture.Value));
 				})),
 			Condition = Fake.Create<ICondition>(("get_Item", a => a[0] is ConditionFlag.InCombat && IsInCombat)),
@@ -92,13 +92,16 @@ internal sealed class FakeDalamud
 	public event Action? ConfigSaved;
 	public string ConfigDirectory { get; init; } = "";
 
-	/// <summary>Uploads an image and returns its handle. Without it textures stay empty.</summary>
-	public Func<ReadOnlyMemory<byte>, (ImTextureID Handle, Action Release)>? TextureLoader { get; init; }
+	/// <summary>Uploads an image file and returns its handle. Without it textures stay empty.</summary>
+	public Func<string, (ImTextureID Handle, Action Release)>? ImageLoader { get; init; }
+
+	/// <summary>Uploads pixels and returns the handle. Without it textures stay empty.</summary>
+	public Func<RawImageSpecification, ReadOnlyMemory<byte>, (ImTextureID Handle, Action Release)>? PixelLoader { get; init; }
 
 	/// <summary>Makes the icon font the current ImGui font until the result is disposed.</summary>
 	public Func<IDisposable>? PushIconFont { get; set; }
 
-	/// <summary>Textures the plugin created from image data and has not disposed yet. Shared file textures don't count.</summary>
+	/// <summary>Textures the plugin created from pixels and has not disposed yet. Shared file textures don't count.</summary>
 	public int LivingTextures => _livingTextures;
 
 	public event Action<string>? LogWritten;
@@ -128,24 +131,23 @@ internal sealed class FakeDalamud
 		return true;
 	}
 
-	private IDalamudTextureWrap CreateCountedTexture(ReadOnlyMemory<byte> image)
+	private IDalamudTextureWrap CreateRawTexture(RawImageSpecification specification, ReadOnlyMemory<byte> pixels)
 	{
 		Interlocked.Increment(ref _livingTextures);
-		return CreateTexture(image, () => Interlocked.Decrement(ref _livingTextures));
+		return CreateTexture(PixelLoader?.Invoke(specification, pixels), () => Interlocked.Decrement(ref _livingTextures));
 	}
 
-	private IDalamudTextureWrap CreateTexture(ReadOnlyMemory<byte> image, Action? disposing = null)
+	private static IDalamudTextureWrap CreateTexture((ImTextureID Handle, Action Release)? texture, Action? disposing = null)
 	{
-		(ImTextureID handle, Action release) = TextureLoader?.Invoke(image) ?? (default, () => { });
 		bool disposed = false;
 		return Fake.Create<IDalamudTextureWrap>(
-			("get_Handle", _ => handle),
+			("get_Handle", _ => texture?.Handle ?? default(ImTextureID)),
 			("Dispose", _ =>
 			{
 				if (disposed) return null;
 				disposed = true;
 				disposing?.Invoke();
-				release();
+				texture?.Release();
 				return null;
 			}));
 	}

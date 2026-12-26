@@ -128,7 +128,7 @@ public sealed unsafe partial class BrowserWindowTests : UiTest
 	[RendererFact]
 	public void ResetTabsLoseTitleAndFavicon()
 	{
-		Server.Page("/icon", "<link rel='icon' href='/icon.png'><title>icon</title>");
+		Server.File("/icon.png", "image/png", TestImages.Png).Page("/icon", "<link rel='icon' href='/icon.png'><title>icon</title>");
 		Open("/icon", "icon");
 		WaitUntil(() => _window.ActiveTab.FaviconTexture != null, "the favicon is loaded");
 
@@ -140,10 +140,65 @@ public sealed unsafe partial class BrowserWindowTests : UiTest
 		Assert.Equal(0, Dalamud.LivingTextures);
 	}
 
+	public static TheoryData<string, string, byte[]> FaviconFormats => new()
+	{
+		{ "/icon.png", "image/png", TestImages.Png },
+		{ "/icon.ico", "image/x-icon", TestImages.Ico },
+		{ "/icon.svg", "image/svg+xml", TestImages.Svg },
+		{ "/wrong-type", "text/plain", TestImages.Png }
+	};
+
+	[RendererTheory]
+	[MemberData(nameof(FaviconFormats))]
+	public void FaviconsAreDecodedByTheRenderer(string path, string type, byte[] data)
+	{
+		Server.File(path, type, data);
+
+		AssertRedFavicon($"<link rel='icon' href='{path}'>");
+	}
+
+	[RendererFact]
+	public void EmbeddedFaviconsWork()
+	{
+		AssertRedFavicon($"<link rel='icon' href='data:image/png;base64,{TestImages.PngBase64}'>");
+	}
+
+	[RendererFact]
+	public void UnusableFaviconsAreSkipped()
+	{
+		byte[] tooLarge = new byte[3 * 1024 * 1024];
+		TestImages.Png.CopyTo(tooLarge, 0);
+		Server.File("/broken.png", "image/png", "not an image"u8.ToArray())
+			.File("/large.png", "image/png", tooLarge)
+			.File("/good.png", "image/png", TestImages.Png);
+
+		AssertRedFavicon("<link rel='icon' href='/broken.png'><link rel='icon' href='/large.png'><link rel='icon' href='/good.png'>");
+
+		Assert.Equal(1, Server.Hits("/broken.png"));
+		Assert.Equal(1, Server.Hits("/large.png"));
+	}
+
+	private void AssertRedFavicon(string links)
+	{
+		FaviconMessage? favicon = null;
+		void OnFavicon(FaviconMessage msg) => favicon = msg;
+		Fixture.Rpc.Favicon += OnFavicon;
+		Server.Page("/icon", links + "<title>icon</title>");
+		Open("/icon", "icon");
+		WaitUntil(() => _window.ActiveTab.FaviconTexture != null, "the favicon is displayed");
+		Fixture.Rpc.Favicon -= OnFavicon;
+
+		Assert.Equal(32, favicon!.Size);
+		byte[] pixels = favicon.Pixels.ToArray();
+		Assert.Equal(32 * 32 * 4, pixels.Length);
+		Assert.Equal([255, 0, 0, 255], pixels[^4..]);
+		Assert.Equal([255, 0, 0, 255], pixels[..4]);
+	}
+
 	[RendererFact]
 	public void InPageNavigationKeepsTitleAndFavicon()
 	{
-		Server.Page("/app", "<link rel='icon' href='/icon.png'><title>app</title><script>setTimeout(() => history.pushState({}, '', '/app/inside'), 1000)</script>");
+		Server.File("/icon.png", "image/png", TestImages.Png).Page("/app", "<link rel='icon' href='/icon.png'><title>app</title><script>setTimeout(() => history.pushState({}, '', '/app/inside'), 1000)</script>");
 		Open("/app", "app");
 
 		WaitUntil(() => _window.ActiveTab.Url == Server.Url("/app/inside"), "the page navigated");
@@ -311,12 +366,20 @@ public sealed unsafe partial class BrowserWindowTests : UiTest
 	[RendererFact]
 	public void FastTypingKeepsTheOrder()
 	{
-		Server.Page("/type", "<title>typed:</title><body style='background: white'><input id='i' style='width: 100%; height: 300px'><script>setInterval(() => document.title = 'typed:' + i.value, 50)</script>");
-		Open("/type", "typed:");
-		Run(0.3);
+		Server.Page("/type",
+			"""
+			<title>unfocused:</title><body style="background: white"><input id="i" style="width: 100%; height: 300px"><script>
+				setInterval(() => document.title = (document.activeElement == i ? 'focused:' : 'unfocused:') + i.value, 50);
+			</script>
+			""");
+		Open("/type", "unfocused:");
 		MoveMouse(100, 100);
-		Click();
-		Run(0.2);
+		for (int i = 0; i < 20 && _window.ActiveTab.Name != "focused:"; i++)
+		{
+			// Chromium ignores clicks right after loading a page
+			Click();
+			Run(0.2);
+		}
 
 		string text = string.Concat(Enumerable.Range(100, 200));
 		foreach (char c in text)
@@ -324,9 +387,9 @@ public sealed unsafe partial class BrowserWindowTests : UiTest
 			_window.WndProcMessage(WindowsMessage.WM_CHAR, c, 1);
 		}
 
-		text = "typed:" + text;
-		WaitUntil(() => _window.ActiveTab.Name.Length >= text.Length, "everything is typed");
-		Assert.Equal(text, _window.ActiveTab.Name);
+		Run(0.5);
+		for (int i = 0; i < 50 && _window.ActiveTab.Name.Length < text.Length; i++) Run(0.1);
+		Assert.Equal("focused:" + text, _window.ActiveTab.Name);
 	}
 
 	[RendererFact]

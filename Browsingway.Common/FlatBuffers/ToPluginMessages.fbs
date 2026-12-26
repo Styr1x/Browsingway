@@ -22,7 +22,15 @@ table UrlChangedMessage (fs_serializer) {
     Guid: [ubyte] (required);
     Url: string (required);
     Title: string;
-    FaviconUrl: string;
+}
+
+// Decoded favicon of a browser tab
+table FaviconMessage (fs_serializer) {
+    Guid: [ubyte] (required);
+    // Width and height
+    Size: int;
+    // RGBA, 4 bytes per pixel
+    Pixels: [ubyte] (required);
 }
 
 // A browser tab wants to open a link in a new tab

@@ -24,4 +24,5 @@ table RpcCall(fs_serializer) {
     SetCursor: SetCursorMessage;
     UrlChanged: UrlChangedMessage;
     OpenTab: OpenTabMessage;
+    Favicon: FaviconMessage;
 }

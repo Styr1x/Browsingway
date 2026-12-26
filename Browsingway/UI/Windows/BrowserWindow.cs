@@ -9,7 +9,6 @@ using Dalamud.Interface.Textures.TextureWraps;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
-using System.Net.Http;
 using System.Numerics;
 using TerraFX.Interop.Windows;
 
@@ -24,15 +23,14 @@ internal sealed class BrowserTab
 	public ImGuiSharedTexture? Texture;
 	public ImGuiMouseCursor Cursor = ImGuiMouseCursor.Arrow;
 	public bool CaptureCursor;
-	public string? FaviconUrl;
+	public object? FaviconRequest; // the latest one, older ones are discarded
 	public IDalamudTextureWrap? FaviconTexture;
 }
 
 internal sealed class BrowserWindow : Window, IDisposable
 {
 	private const int MaxUrlLength = 2048;
-
-	private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromSeconds(5) };
+	private const int MaxFaviconSize = 64;
 
 	private readonly ServiceContainer _services;
 	private readonly OverlayManager _overlayManager;
@@ -83,6 +81,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 			_renderProcessManager.Rpc.SetCursor += OnSetCursor;
 			_renderProcessManager.Rpc.UrlChanged += OnUrlChanged;
 			_renderProcessManager.Rpc.OpenTab += OnOpenTab;
+			_renderProcessManager.Rpc.Favicon += OnFavicon;
 		}
 
 		// Register as main UI window
@@ -108,6 +107,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 			_renderProcessManager.Rpc.SetCursor -= OnSetCursor;
 			_renderProcessManager.Rpc.UrlChanged -= OnUrlChanged;
 			_renderProcessManager.Rpc.OpenTab -= OnOpenTab;
+			_renderProcessManager.Rpc.Favicon -= OnFavicon;
 		}
 
 		foreach (BrowserTab tab in _tabs)
@@ -755,7 +755,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 	{
 		tab.FaviconTexture?.Dispose();
 		tab.FaviconTexture = null;
-		tab.FaviconUrl = null; // also discards a pending download
+		tab.FaviconRequest = null;
 	}
 
 	private string GetStartPage()
@@ -896,13 +896,6 @@ internal sealed class BrowserWindow : Window, IDisposable
 				// Only reset to domain if navigating to a new URL or we don't have a name yet
 				tab.Name = GetDomainFromUrl(msg.Url);
 			}
-
-			// Load favicon if provided
-			if (!string.IsNullOrEmpty(msg.FaviconUrl) && msg.FaviconUrl != tab.FaviconUrl)
-			{
-				tab.FaviconUrl = msg.FaviconUrl;
-				LoadFaviconAsync(tab, msg.FaviconUrl);
-			}
 		});
 	}
 
@@ -918,53 +911,45 @@ internal sealed class BrowserWindow : Window, IDisposable
 		});
 	}
 
-	private async void LoadFaviconAsync(BrowserTab tab, string faviconUrl)
+	private void OnFavicon(FaviconMessage msg)
 	{
-		try
+		// Never trust the size, the renderer deals with untrusted content
+		int size = msg.Size;
+		if (size is <= 0 or > MaxFaviconSize || msg.Pixels.Length != size * size * 4)
 		{
-			string urlToFetch = faviconUrl;
+			_services.PluginLog.Warning("Ignored a favicon with an invalid size");
+			return;
+		}
 
-			// SVG favicons aren't supported - try /favicon.ico fallback
-			if (faviconUrl.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+		Guid guid = new(msg.Guid.Span);
+		byte[] pixels = msg.Pixels.ToArray();
+		_services.Framework.RunOnFrameworkThread(() =>
+		{
+			BrowserTab? tab = _tabs.FirstOrDefault(t => t.OverlayGuid == guid);
+			if (tab != null)
 			{
-				try
-				{
-					Uri uri = new(faviconUrl);
-					urlToFetch = $"{uri.Scheme}://{uri.Host}/favicon.ico";
-				}
-				catch
-				{
-					return; // Invalid URL, skip favicon
-				}
+				SetFaviconAsync(tab, size, pixels).FireAndForget(_services.PluginLog);
 			}
-
-			// Download favicon into memory
-			byte[] data = await HttpClient.GetByteArrayAsync(urlToFetch);
-
-			// Create texture from image data
-			IDalamudTextureWrap newTexture = await _services.TextureProvider.CreateFromImageAsync(data);
-
-			// Update on framework thread
-			_ = _services.Framework.RunOnFrameworkThread(() =>
-			{
-				// Verify the tab still wants this favicon
-				if (tab.FaviconUrl == faviconUrl)
-				{
-					// Dispose old texture
-					tab.FaviconTexture?.Dispose();
-					tab.FaviconTexture = newTexture;
-				}
-				else
-				{
-					// Tab no longer needs this favicon, dispose it
-					newTexture.Dispose();
-				}
-			});
-		}
-		catch (Exception ex)
-		{
-			_services.PluginLog.Warning(ex, "Failed to load favicon from {Url}", faviconUrl);
-		}
+		});
 	}
 
+	private async Task SetFaviconAsync(BrowserTab tab, int size, byte[] pixels)
+	{
+		object request = new();
+		tab.FaviconRequest = request;
+		IDalamudTextureWrap texture = await _services.TextureProvider.CreateFromRawAsync(RawImageSpecification.Rgba32(size, size), pixels);
+
+		_ = _services.Framework.RunOnFrameworkThread(() =>
+		{
+			// The tab was closed, reset or has a newer favicon
+			if (tab.FaviconRequest != request)
+			{
+				texture.Dispose();
+				return;
+			}
+
+			tab.FaviconTexture?.Dispose();
+			tab.FaviconTexture = texture;
+		});
+	}
 }

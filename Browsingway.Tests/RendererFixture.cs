@@ -24,10 +24,22 @@ public sealed class RendererFactAttribute : FactAttribute
 {
 	public RendererFactAttribute()
 	{
-		if (!DevPaths.IsCefInstalled)
-		{
-			Skip = $"CEF is not installed. Start the game with Browsingway once, it gets installed to '{DevPaths.InstalledConfigDir}'.";
-		}
+		Skip = SkipReason;
+	}
+
+	internal static string? SkipReason { get; } = DevPaths.IsCefInstalled
+		? null
+		: $"CEF is not installed. Start the game with Browsingway once, it gets installed to '{DevPaths.InstalledConfigDir}'.";
+}
+
+/// <summary>
+/// Test with parameters that needs the renderer.
+/// </summary>
+public sealed class RendererTheoryAttribute : TheoryAttribute
+{
+	public RendererTheoryAttribute()
+	{
+		Skip = RendererFactAttribute.SkipReason;
 	}
 }
 

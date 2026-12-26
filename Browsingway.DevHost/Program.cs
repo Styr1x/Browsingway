@@ -4,6 +4,7 @@ using Dalamud.Interface.Style;
 using Newtonsoft.Json;
 using System.Diagnostics;
 using System.Windows.Forms;
+using TerraFX.Interop.DirectX;
 
 namespace Browsingway.DevHost;
 
@@ -13,32 +14,35 @@ namespace Browsingway.DevHost;
 internal static unsafe class Program
 {
 	// Own config and browser cache, the installed plugin is not touched
-	private static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Browsingway.DevHost");
-	private static readonly string ConfigFile = Path.Combine(DataDir, "Browsingway.json");
+	private static string _dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Browsingway.DevHost");
+	private static string ConfigFile => Path.Combine(_dataDir, "Browsingway.json");
 
 	/// <param name="args">
 	/// Commands to run at the start, e.g. "/bw browser".
+	/// "--data directory" uses another directory for config and cache.
 	/// "--screenshot file" saves a picture after a few seconds and exits.
 	/// </param>
 	[STAThread]
 	private static void Main(string[] args)
 	{
 		Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-		Directory.CreateDirectory(DataDir);
+		if (GetOption(args, "--data") is { } dataDir) _dataDir = Path.GetFullPath(dataDir);
+		Directory.CreateDirectory(_dataDir);
 		LinkInstalledCef();
 
 		using GameWindow window = new();
 		FakeDalamud dalamud = new((nint)window.Device, window.Handle)
 		{
-			ConfigDirectory = DataDir,
-			TextureLoader = window.LoadTexture,
+			ConfigDirectory = _dataDir,
+			ImageLoader = window.LoadImage,
+			PixelLoader = (specification, pixels) => window.CreateTexture(specification.Width, specification.Height, (DXGI_FORMAT)specification.DxgiFormat, pixels.Span),
 			SavedConfig = File.Exists(ConfigFile) ? JsonConvert.DeserializeObject<Configuration>(File.ReadAllText(ConfigFile)) : null
 		};
 		dalamud.ConfigSaved += () => File.WriteAllText(ConfigFile, JsonConvert.SerializeObject(dalamud.SavedConfig, Formatting.Indented));
 		dalamud.LogWritten += Console.WriteLine;
 
 		ControlPanel panel = new(dalamud);
-		window.Attach(Path.Combine(DataDir, "imgui.ini"), () =>
+		window.Attach(Path.Combine(_dataDir, "imgui.ini"), () =>
 		{
 			dalamud.Update();
 			if (!panel.IsUiHidden)
@@ -59,21 +63,27 @@ internal static unsafe class Program
 			dalamud.RunCommand(command);
 		}
 
-		int screenshotArg = Array.IndexOf(args, "--screenshot");
+		string? screenshot = GetOption(args, "--screenshot");
 		Stopwatch stopwatch = Stopwatch.StartNew();
 		while (!window.IsCloseRequested)
 		{
 			Application.DoEvents();
 			window.RenderFrame();
 
-			if (screenshotArg >= 0 && stopwatch.Elapsed.TotalSeconds > 6)
+			if (screenshot != null && stopwatch.Elapsed.TotalSeconds > 6)
 			{
-				window.SaveScreenshot(args[screenshotArg + 1]);
+				window.SaveScreenshot(screenshot);
 				break;
 			}
 		}
 
 		plugin.Dispose();
+	}
+
+	private static string? GetOption(string[] args, string name)
+	{
+		int index = Array.IndexOf(args, name);
+		return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
 	}
 
 	private static void SetUpImGui(FakeDalamud dalamud)
@@ -116,7 +126,7 @@ internal static unsafe class Program
 	/// </summary>
 	private static void LinkInstalledCef()
 	{
-		string link = Path.Combine(DataDir, "dependencies", "cef");
+		string link = Path.Combine(_dataDir, "dependencies", "cef");
 		if (Directory.Exists(link) || !DevPaths.IsCefInstalled) return;
 
 		Directory.CreateDirectory(Path.GetDirectoryName(link)!);

@@ -34,9 +34,14 @@ public class RendererRpc(string name) : IpcBase(name)
 		await SendCall(new RpcCall() { SetCursor = msg });
 	}
 
-	public async Task UrlChanged(Guid id, string url, string? title = null, string? faviconUrl = null)
+	public async Task UrlChanged(Guid id, string url, string? title = null)
 	{
-		await SendCall(new RpcCall() { UrlChanged = new UrlChangedMessage() { Guid = id.ToByteArray(), Url = url, Title = title, FaviconUrl = faviconUrl } });
+		await SendCall(new RpcCall() { UrlChanged = new UrlChangedMessage() { Guid = id.ToByteArray(), Url = url, Title = title } });
+	}
+
+	public async Task Favicon(Guid id, int size, byte[] pixels)
+	{
+		await SendCall(new RpcCall() { Favicon = new FaviconMessage() { Guid = id.ToByteArray(), Size = size, Pixels = pixels } });
 	}
 
 	public async Task OpenTab(Guid id, string url)
