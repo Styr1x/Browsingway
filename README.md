@@ -43,6 +43,15 @@ For ACT overlays to work correctly the overlay WSServer has to be enabled. ACT a
 
 You might also want to enable 'ACT optimizations' inside Browsingway for the specifc overlays, this will also enable and disable them automatically if ACT is running or not running.
 
+## Development ##
+
+Building needs an installed Dalamud, tests and the standalone window also need the CEF files of the installed plugin.
+
+- `Browsingway.DevHost` runs the plugin in a normal window, without the game. It uses its own config and browser cache in `%LocalAppData%\Browsingway.DevHost`.
+- `dotnet test Browsingway.Tests -p:Platform=x64` runs the tests, most of them with the real renderer.
+- Pages of debug builds can be inspected at `http://localhost:9223` or with `chrome://inspect`.
+- `/bw dev restart` restarts the renderer of debug builds, `/bw dev restart wait` holds it until a debugger is attached.
+
 ## Linux Support ##
 
 Browsingway works in Linux, but is experimental and *not supported*.

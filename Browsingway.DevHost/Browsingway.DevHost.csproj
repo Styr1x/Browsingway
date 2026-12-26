@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<Import Project="..\Browsingway.DevSupport\DalamudRuntime.props" />
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<UseWindowsForms>true</UseWindowsForms>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Browsingway.DevSupport\Browsingway.DevSupport.csproj" />
+	</ItemGroup>
+
+</Project>

@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Browsingway.DevSupport", "B
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Browsingway.Tests", "Browsingway.Tests\Browsingway.Tests.csproj", "{B7B0C0E4-0B0E-4C5C-8E0B-7F5B0C9B6A02}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Browsingway.DevHost", "Browsingway.DevHost\Browsingway.DevHost.csproj", "{3E6C6F0B-52B4-4E0B-8D43-2C6A7E1F4C03}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Release|x64 = Release|x64
@@ -37,5 +39,8 @@ Global
 		{B7B0C0E4-0B0E-4C5C-8E0B-7F5B0C9B6A02}.Release|x64.ActiveCfg = Release|x64
 		{B7B0C0E4-0B0E-4C5C-8E0B-7F5B0C9B6A02}.Debug|x64.ActiveCfg = Debug|x64
 		{B7B0C0E4-0B0E-4C5C-8E0B-7F5B0C9B6A02}.Debug|x64.Build.0 = Debug|x64
+		{3E6C6F0B-52B4-4E0B-8D43-2C6A7E1F4C03}.Release|x64.ActiveCfg = Release|x64
+		{3E6C6F0B-52B4-4E0B-8D43-2C6A7E1F4C03}.Debug|x64.ActiveCfg = Debug|x64
+		{3E6C6F0B-52B4-4E0B-8D43-2C6A7E1F4C03}.Debug|x64.Build.0 = Debug|x64
 	EndGlobalSection
 EndGlobal
