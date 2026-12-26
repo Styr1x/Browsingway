@@ -96,32 +96,26 @@ internal sealed class Configuration : IPluginConfiguration
 					CustomCss = inlay.CustomCss,
 				};
 
-				if (inlay.Disabled)
-				{
-					cfg.BaseVisibility = BaseVisibility.Disabled;
-				}
-				else if (inlay.Hidden)
-				{
-					cfg.BaseVisibility = BaseVisibility.Hidden;
-				}
+				// Visibility rules. Any matching rule overrides the base visibility, so rules of disabled
+				// overlays are migrated switched off - otherwise they would start running again.
+				bool rulesEnabled = !inlay.Disabled;
 
-				// Visibility rules
-				if (inlay.ActOptimizations)
-				{
-					cfg.BaseVisibility = BaseVisibility.Disabled;
-					cfg.VisibilityRules.Add(new VisibilityRule {Trigger = VisibilityTrigger.ActAvailable, Action = VisibilityAction.Enable});
-				}
-				
 				if (inlay.HideOutOfCombat)
 				{
-					cfg.VisibilityRules.Add(new VisibilityRule {Negated = true, Trigger = VisibilityTrigger.InCombat, Action = VisibilityAction.Hide, DelaySeconds = 5});
+					cfg.VisibilityRules.Add(new VisibilityRule {Enabled = rulesEnabled, Negated = true, Trigger = VisibilityTrigger.InCombat, Action = VisibilityAction.Hide, DelaySeconds = inlay.HideDelay});
 				}
 
 				if (inlay.HideInPvP)
 				{
-					cfg.VisibilityRules.Add(new VisibilityRule {Trigger = VisibilityTrigger.InPvp, Action = VisibilityAction.Hide});
+					cfg.VisibilityRules.Add(new VisibilityRule {Enabled = rulesEnabled, Trigger = VisibilityTrigger.InPvp, Action = VisibilityAction.Hide});
 				}
-				
+
+				// Has to be the last rule: without ACT the overlay must not run at all, even if it would be hidden anyway
+				if (inlay.ActOptimizations)
+				{
+					cfg.VisibilityRules.Add(new VisibilityRule {Enabled = rulesEnabled, Negated = true, Trigger = VisibilityTrigger.ActAvailable, Action = VisibilityAction.Disable});
+				}
+
 				config.Overlays.Add(cfg);
 			}
 
