@@ -24,6 +24,12 @@ table UrlChangedMessage (fs_serializer) {
     Title: string;
 }
 
+// A browser tab was not allowed to open a page
+table NavigationBlockedMessage (fs_serializer) {
+    Guid: [ubyte] (required);
+    Url: string (required);
+}
+
 // Decoded favicon of a browser tab
 table FaviconMessage (fs_serializer) {
     Guid: [ubyte] (required);

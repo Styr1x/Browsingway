@@ -27,6 +27,7 @@ public sealed unsafe partial class BrowserWindowTests : UiTest
 		</script>
 		""";
 
+	private readonly List<string> _openedOutside = [];
 	private readonly BrowserWindow _window;
 	private Vector2 _windowSize = new(800, 600);
 	private Vector2 _windowPos;
@@ -34,7 +35,7 @@ public sealed unsafe partial class BrowserWindowTests : UiTest
 
 	public BrowserWindowTests(RendererFixture fixture) : base(fixture)
 	{
-		_window = new BrowserWindow(Dalamud.Services, Overlays, fixture.RenderProcess, new Configuration { Version = 1 }, DevPaths.PluginDir);
+		_window = new BrowserWindow(Dalamud.Services, Overlays, fixture.RenderProcess, Config, DevPaths.PluginDir, AllowedSites, _openedOutside.Add);
 	}
 
 	protected override void DisposeWindow() => _window.Dispose();
@@ -265,6 +266,130 @@ public sealed unsafe partial class BrowserWindowTests : UiTest
 
 	#endregion
 
+	#region Allowed sites
+
+	[RendererFact]
+	public void OtherSitesAreBlockedWithoutAnyRequest()
+	{
+		Restrict("example.com");
+		Run(0.1);
+
+		_window.NavigateCurrentTab(Server.Url("/page"));
+		WaitUntil(() => _window.ActiveTab.BlockedUrl != null, "the page is blocked");
+		Run(0.3);
+
+		Assert.Equal(Server.Url("/page"), _window.ActiveTab.BlockedUrl);
+		Assert.Equal(0, Server.Hits("/page"));
+	}
+
+	[RendererFact]
+	public void RedirectsAndLinksToOtherSitesAreBlocked()
+	{
+		Server.Redirect("/redirect", Server.OtherUrl("/target"))
+			.Page("/links", $"<title>links</title><script>setTimeout(() => location.href = '{Server.OtherUrl("/target")}', 300)</script>")
+			.Page("/popup", $"<title>popup</title><a href='{Server.OtherUrl("/target")}' target='_blank' style='display: block; height: 300px'>link</a>");
+		Restrict("localhost");
+		Run(0.1);
+
+		_window.NavigateCurrentTab(Server.Url("/redirect"));
+		WaitUntil(() => _window.ActiveTab.BlockedUrl == Server.OtherUrl("/target"), "the redirect is blocked");
+		Assert.Equal(1, Server.Hits("/redirect"));
+
+		_window.NavigateCurrentTab(Server.Url("/links"));
+		WaitUntil(() => _window.ActiveTab.BlockedUrl == Server.OtherUrl("/target"), "the script is blocked");
+
+		Open("/popup", "popup");
+		Run(0.5);
+		MoveMouse(50, 50);
+		Click();
+		WaitUntil(() => _window.Tabs.Count == 2 && _window.ActiveTab.BlockedUrl == Server.OtherUrl("/target"), "the new tab is blocked");
+
+		Assert.Equal(0, Server.Hits("/target"));
+	}
+
+	[RendererFact]
+	public void AllowingASiteOpensItAndSavesIt()
+	{
+		Server.Page("/page", "<title>page</title>");
+		Block("/page");
+
+		_window.ResolveBlockedPage(_window.ActiveTab, BrowserWindow.BlockedPageChoice.Allow);
+
+		WaitUntil(() => _window.ActiveTab.Name == "page", "the page is open");
+		Assert.Contains("localhost", Config.AllowedSites);
+		Assert.Equal(1, SavedConfigs);
+	}
+
+	[RendererFact]
+	public void AllowingASiteUntilRestartIsNotSaved()
+	{
+		Server.Page("/page", "<title>page</title>");
+		Block("/page");
+
+		_window.ResolveBlockedPage(_window.ActiveTab, BrowserWindow.BlockedPageChoice.AllowUntilRestart);
+
+		WaitUntil(() => _window.ActiveTab.Name == "page", "the page is open");
+		Assert.Equal(["example.com"], Config.AllowedSites);
+		Assert.Equal(0, SavedConfigs);
+	}
+
+	[RendererFact]
+	public void OpeningInTheDefaultBrowserReturnsToThePageBefore()
+	{
+		Server.Page("/before", "<title>before</title><script>setInterval(() => document.title = 'before' + Date.now() % 2, 50)</script>");
+		Restrict("localhost");
+		Open("/before");
+		string other = Server.OtherUrl("/other");
+
+		_window.NavigateCurrentTab(other);
+		WaitUntil(() => _window.ActiveTab.BlockedUrl != null, "the page is blocked");
+		Run(0.3);
+		Assert.Equal(other, _window.ActiveTab.Url);
+		_window.ResolveBlockedPage(_window.ActiveTab, BrowserWindow.BlockedPageChoice.OpenInDefaultBrowser);
+
+		Assert.Equal([other], _openedOutside);
+		Assert.Equal(Server.Url("/before"), _window.ActiveTab.Url);
+		Assert.StartsWith("before", _window.ActiveTab.Name);
+		Assert.Equal(0, Server.Hits("/other"));
+	}
+
+	[RendererFact]
+	public void TheStartPageIsAlwaysAllowed()
+	{
+		Server.Page("/start", "<title>start</title>");
+		Config.BrowserStartPage = Server.Url("/start");
+		Restrict();
+
+		WaitUntil(() => _window.Tabs.Count == 1 && _window.ActiveTab.Name == "start", "the start page is open");
+	}
+
+	[RendererFact]
+	public void OverlaysAreNotRestricted()
+	{
+		Restrict();
+		Overlays.AddOrUpdateOverlay(new OverlayConfiguration { Name = "Overlay", Url = Server.Url("/overlay"), BaseVisibility = BaseVisibility.Hidden });
+		Overlays.SetOverlaySize(Overlays.ActiveConfigs.Values.Single(c => c.Name == "Overlay").Guid, new Vector2(300, 300));
+
+		WaitUntil(() => Server.Hits("/overlay") == 1, "the overlay is open");
+	}
+
+	private void Restrict(params string[] sites)
+	{
+		Config.OnlyAllowedSites = true;
+		Config.AllowedSites.AddRange(sites);
+		Overlays.SyncNow();
+	}
+
+	private void Block(string path)
+	{
+		Restrict("example.com");
+		Run(0.1);
+		_window.NavigateCurrentTab(Server.Url(path));
+		WaitUntil(() => _window.ActiveTab.BlockedUrl != null, $"{path} is blocked");
+	}
+
+	#endregion
+
 	#region Painting
 
 	[RendererFact]
@@ -471,11 +596,11 @@ public sealed unsafe partial class BrowserWindowTests : UiTest
 
 	#endregion
 
-	private void Open(string path, string title)
+	private void Open(string path, string? title = null)
 	{
 		Run(0.05);
 		_window.NavigateCurrentTab(Server.Url(path));
-		WaitUntil(() => _window.ActiveTab.Name == title && _window.ActiveTab.Texture != null, $"{path} is open");
+		WaitUntil(() => (title != null ? _window.ActiveTab.Name == title : _window.ActiveTab.LoadedUrl == Server.Url(path)) && _window.ActiveTab.Texture != null, $"{path} is open");
 	}
 
 	private BrowserTab OpenInNewTab(string path, string title)

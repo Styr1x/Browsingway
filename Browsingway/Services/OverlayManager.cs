@@ -25,6 +25,7 @@ internal sealed class OverlayManager : IDisposable
 	private readonly string _pluginDir;
 	private readonly WindowSystem _windowSystem;
 	private readonly GameEnvTracker _visibilityTracker;
+	private readonly AllowedSites _allowedSites;
 
 	// Debounce sync to renderer
 	private readonly Stopwatch _syncDebounceTimer = new();
@@ -35,13 +36,15 @@ internal sealed class OverlayManager : IDisposable
 		RenderProcessManager renderProcessManager,
 		string pluginDir,
 		WindowSystem windowSystem,
-		GameEnvTracker visibilityTracker)
+		GameEnvTracker visibilityTracker,
+		AllowedSites allowedSites)
 	{
 		_services = services;
 		_renderProcessManager = renderProcessManager;
 		_pluginDir = pluginDir;
 		_windowSystem = windowSystem;
 		_visibilityTracker = visibilityTracker;
+		_allowedSites = allowedSites;
 
 		// Subscribe to visibility environment changes
 		_visibilityTracker.EnvironmentChanged += OnVisibilityEnvironmentChanged;
@@ -142,7 +145,7 @@ internal sealed class OverlayManager : IDisposable
 			});
 		}
 
-		_renderProcessManager.Rpc.SyncOverlays(states).FireAndForget(_services.PluginLog);
+		_renderProcessManager.Rpc.SyncOverlays(states, _allowedSites.GetRestriction()).FireAndForget(_services.PluginLog);
 	}
 
 	#endregion

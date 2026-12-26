@@ -25,4 +25,5 @@ table RpcCall(fs_serializer) {
     UrlChanged: UrlChangedMessage;
     OpenTab: OpenTabMessage;
     Favicon: FaviconMessage;
+    NavigationBlocked: NavigationBlockedMessage;
 }

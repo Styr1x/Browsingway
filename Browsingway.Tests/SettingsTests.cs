@@ -1,3 +1,4 @@
+using Browsingway.Services;
 using Browsingway.UI.Windows;
 using Browsingway.UI.Windows.SettingsTabs;
 
@@ -100,6 +101,49 @@ public class SettingsTests
 		Assert.True(_tab.EditStates[0].Locked);
 		Assert.Equal("https://a", _tab.EditStates[0].Url);
 		Assert.Equal("https://pending-b", _tab.EditStates[1].Url);
+	}
+
+	[Fact]
+	public void BrowserIsCautiousByDefault()
+	{
+		// Links from strangers need an explicit decision
+		Assert.False(new Configuration().OpenLinksFromChat);
+	}
+
+	[Fact]
+	public void AllowedSitesCanBeSavedAndReverted()
+	{
+		GeneralSettingsTab general = new(_config);
+
+		general._onlyAllowedSites = true;
+		general._allowedSites.Add("discarded.com");
+		Assert.True(general.IsDirty());
+		general.RevertChanges();
+		Assert.False(general.IsDirty());
+		Assert.Empty(general._allowedSites);
+
+		general._onlyAllowedSites = true;
+		general._allowedSites.Add("example.com");
+		Assert.Empty(_config.AllowedSites);
+		general.ApplyChanges();
+
+		Assert.False(general.IsDirty());
+		Assert.True(_config.OnlyAllowedSites);
+		Assert.Equal(["example.com"], _config.AllowedSites);
+	}
+
+	[Fact]
+	public void SitesAllowedInTheBrowserKeepPendingEdits()
+	{
+		GeneralSettingsTab general = new(_config);
+		AllowedSites sites = new(_config, () => { });
+		sites.SiteAdded += general.OnSiteAllowed;
+		general._allowedSites.Add("pending.com");
+
+		sites.Allow("example.com");
+		general.ApplyChanges();
+
+		Assert.Equal(["pending.com", "example.com"], _config.AllowedSites);
 	}
 
 	[Fact]

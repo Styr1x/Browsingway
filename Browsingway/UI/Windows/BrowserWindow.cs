@@ -1,3 +1,4 @@
+using Browsingway.Common;
 using Browsingway.Common.Ipc;
 using Browsingway.Extensions;
 using Browsingway.Interop;
@@ -9,6 +10,8 @@ using Dalamud.Interface.Textures.TextureWraps;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
+using Dalamud.Utility;
+using System.Diagnostics;
 using System.Numerics;
 using TerraFX.Interop.Windows;
 
@@ -23,6 +26,14 @@ internal sealed class BrowserTab
 	public ImGuiSharedTexture? Texture;
 	public ImGuiMouseCursor Cursor = ImGuiMouseCursor.Arrow;
 	public bool CaptureCursor;
+
+	// The page that is really open. Url and Name are ahead of it while a page is loading or blocked.
+	public string? LoadedUrl;
+	public string LoadedName = "New Tab";
+
+	// Set if the page is not allowed, see AllowedSites
+	public string? BlockedUrl;
+	public long BlockedAt;
 	public object? FaviconRequest; // the latest one, older ones are discarded
 	public IDalamudTextureWrap? FaviconTexture;
 }
@@ -31,11 +42,14 @@ internal sealed class BrowserWindow : Window, IDisposable
 {
 	private const int MaxUrlLength = 2048;
 	private const int MaxFaviconSize = 64;
+	private static readonly TimeSpan BlockedButtonDelay = TimeSpan.FromSeconds(0.5);
 
 	private readonly ServiceContainer _services;
 	private readonly OverlayManager _overlayManager;
 	private readonly RenderProcessManager _renderProcessManager;
 	private readonly Configuration _config;
+	private readonly AllowedSites _allowedSites;
+	private readonly Action<string> _openInDefaultBrowser;
 	private readonly ISharedImmediateTexture? _logoTexture;
 
 	private readonly List<BrowserTab> _tabs = [];
@@ -55,9 +69,13 @@ internal sealed class BrowserWindow : Window, IDisposable
 		OverlayManager overlayManager,
 		RenderProcessManager renderProcessManager,
 		Configuration config,
-		string pluginDir)
+		string pluginDir,
+		AllowedSites allowedSites,
+		Action<string>? openInDefaultBrowser = null)
 		: base("Browser###BrowsingwayBrowser")
 	{
+		_allowedSites = allowedSites;
+		_openInDefaultBrowser = openInDefaultBrowser ?? Util.OpenLink;
 		_services = services;
 		_overlayManager = overlayManager;
 		_renderProcessManager = renderProcessManager;
@@ -83,6 +101,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 			_renderProcessManager.Rpc.UrlChanged += OnUrlChanged;
 			_renderProcessManager.Rpc.OpenTab += OnOpenTab;
 			_renderProcessManager.Rpc.Favicon += OnFavicon;
+			_renderProcessManager.Rpc.NavigationBlocked += OnNavigationBlocked;
 		}
 
 		// Register as main UI window
@@ -139,6 +158,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 			_renderProcessManager.Rpc.UrlChanged -= OnUrlChanged;
 			_renderProcessManager.Rpc.OpenTab -= OnOpenTab;
 			_renderProcessManager.Rpc.Favicon -= OnFavicon;
+			_renderProcessManager.Rpc.NavigationBlocked -= OnNavigationBlocked;
 		}
 
 		foreach (BrowserTab tab in _tabs)
@@ -544,7 +564,11 @@ internal sealed class BrowserWindow : Window, IDisposable
 			// Update content position after entering child (for mouse input)
 			_contentPos = ImGui.GetCursorScreenPos();
 
-			if (activeTab.Texture != null)
+			if (activeTab.BlockedUrl != null)
+			{
+				DrawBlockedPage(activeTab, activeTab.BlockedUrl);
+			}
+			else if (activeTab.Texture != null)
 			{
 				// Render the texture
 				activeTab.Texture.Render();
@@ -571,6 +595,88 @@ internal sealed class BrowserWindow : Window, IDisposable
 		{
 			_windowFocused = true;
 		}
+	}
+
+	private void DrawBlockedPage(BrowserTab tab, string url)
+	{
+		// The page underneath must not get any input
+		_windowFocused = false;
+		_mouseInContent = false;
+		_pressedButtons = MouseButton.None;
+
+		float padding = 20 * ImGuiHelpers.GlobalScale;
+		ImGui.SetCursorPos(new Vector2(padding, padding));
+		ImGui.BeginGroup();
+		ImGui.PushTextWrapPos(ImGui.GetWindowWidth() - padding);
+
+		string? site = SiteFilter.GetSite(url);
+		ImGui.TextColored(new Vector4(1f, 0.8f, 0f, 1f), site != null ? $"{site} is not an allowed site" : "This address is not allowed");
+		ImGui.Spacing();
+		ImGui.TextWrapped(url.Length > 300 ? url[..300] + "..." : url);
+		ImGui.Spacing();
+		ImGui.TextWrapped("You have limited the browser to allowed sites. If you don't fully trust this site, open it in your default browser: " +
+			"it is better protected against harmful websites.");
+		ImGui.PopTextWrapPos();
+		ImGuiHelpers.ScaledDummy(10);
+
+		// A page could open this right under the cursor of someone who is clicking
+		using (ImRaii.Disabled(Stopwatch.GetElapsedTime(tab.BlockedAt) < BlockedButtonDelay))
+		{
+			if (site != null)
+			{
+				if (ImGui.Button("Open in default browser")) ResolveBlockedPage(tab, BlockedPageChoice.OpenInDefaultBrowser);
+				if (ImGui.Button("Allow this site")) ResolveBlockedPage(tab, BlockedPageChoice.Allow);
+				if (ImGui.Button("Allow until restart")) ResolveBlockedPage(tab, BlockedPageChoice.AllowUntilRestart);
+			}
+
+			if (ImGui.Button("Cancel")) ResolveBlockedPage(tab, BlockedPageChoice.Cancel);
+		}
+
+		ImGui.EndGroup();
+	}
+
+	internal enum BlockedPageChoice { OpenInDefaultBrowser, Allow, AllowUntilRestart, Cancel }
+
+	internal void ResolveBlockedPage(BrowserTab tab, BlockedPageChoice choice)
+	{
+		if (tab.BlockedUrl is not { } url)
+		{
+			return;
+		}
+
+		tab.BlockedUrl = null;
+		string? site = SiteFilter.GetSite(url);
+		if (site != null && choice is BlockedPageChoice.Allow or BlockedPageChoice.AllowUntilRestart)
+		{
+			if (choice == BlockedPageChoice.Allow)
+			{
+				_allowedSites.Allow(site!);
+			}
+			else
+			{
+				_allowedSites.AllowUntilRestart(site!);
+			}
+
+			// The renderer has to know the site before it can open it
+			_overlayManager.SyncNow();
+			_overlayManager.NavigateOverlay(tab.OverlayGuid, url);
+			return;
+		}
+
+		if (site != null && choice == BlockedPageChoice.OpenInDefaultBrowser)
+		{
+			_openInDefaultBrowser(url);
+		}
+
+		// Back to the page before
+		if (tab.LoadedUrl == null)
+		{
+			_overlayManager.NavigateOverlay(tab.OverlayGuid, "about:blank");
+		}
+
+		tab.Url = tab.LoadedUrl ?? "about:blank";
+		tab.UrlInput = tab.Url;
+		tab.Name = tab.LoadedName;
 	}
 
 	private void HandleMouseInput(BrowserTab tab)
@@ -778,6 +884,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		tab.Name = "New Tab";
 		tab.Url = startPage;
 		tab.UrlInput = startPage;
+		tab.BlockedUrl = null;
 		ClearFavicon(tab);
 		_overlayManager.NavigateOverlay(tab.OverlayGuid, startPage);
 	}
@@ -827,6 +934,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 			url = "https://" + url;
 		}
 
+		tab.BlockedUrl = null;
 		tab.Url = url;
 		tab.UrlInput = url;
 		tab.Name = GetDomainFromUrl(url);
@@ -897,12 +1005,26 @@ internal sealed class BrowserWindow : Window, IDisposable
 				return;
 			}
 
+			if (tab.BlockedUrl != null)
+			{
+				// Still the old page, e.g. with a new title
+				if (msg.Url == (tab.LoadedUrl ?? "about:blank"))
+				{
+					if (!string.IsNullOrEmpty(msg.Title)) tab.LoadedName = msg.Title;
+					return;
+				}
+
+				tab.BlockedUrl = null;
+			}
+
 			// Blank pages have no title or favicon, e.g. when going back to the start
 			if (msg.Url == "about:blank")
 			{
 				tab.Name = "New Tab";
 				tab.Url = msg.Url;
 				tab.UrlInput = msg.Url;
+				tab.LoadedUrl = tab.Url;
+				tab.LoadedName = tab.Name;
 				ClearFavicon(tab);
 				return;
 			}
@@ -927,6 +1049,25 @@ internal sealed class BrowserWindow : Window, IDisposable
 				// Only reset to domain if navigating to a new URL or we don't have a name yet
 				tab.Name = GetDomainFromUrl(msg.Url);
 			}
+
+			tab.LoadedUrl = tab.Url;
+			tab.LoadedName = tab.Name;
+		});
+	}
+
+	private void OnNavigationBlocked(NavigationBlockedMessage msg)
+	{
+		_services.Framework.RunOnFrameworkThread(() =>
+		{
+			Guid guid = new(msg.Guid.Span);
+			BrowserTab? tab = _tabs.Find(t => t.OverlayGuid == guid);
+			if (tab == null) return;
+
+			tab.BlockedUrl = msg.Url;
+			tab.BlockedAt = Stopwatch.GetTimestamp();
+			tab.Url = msg.Url;
+			tab.UrlInput = msg.Url;
+			tab.Name = GetDomainFromUrl(msg.Url);
 		});
 	}
 

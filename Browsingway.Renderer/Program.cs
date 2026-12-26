@@ -20,6 +20,9 @@ internal static class Program
 
 	private static readonly Dictionary<Guid, Overlay> _overlays = new();
 
+	// The only sites browser tabs may open, null for no restriction
+	private static volatile string[]? _allowedSites;
+
 	private static bool _isShuttingDown;
 	private static readonly object _lockIpc = new();
 
@@ -114,6 +117,8 @@ internal static class Program
 			if (_isShuttingDown)
 				return;
 
+			_allowedSites = msg.RestrictSites ? [.. msg.AllowedSites ?? []] : null;
+
 			var desiredGuids = new HashSet<Guid>();
 
 			// Build set of desired overlays and create/update each
@@ -163,7 +168,7 @@ internal static class Program
 		var renderHandler = new TextureRenderHandler(size);
 
 		Overlay overlay = new(state.Id, state.Url, state.Zoom, state.Muted, state.Framerate, state.CustomCss, state.CustomJs,
-			state.IsBrowserTab, state.Paused, renderHandler);
+			state.IsBrowserTab, state.Paused, url => _allowedSites is not { } sites || SiteFilter.IsAllowed(url, sites), renderHandler);
 
 		renderHandler.TextureReady += (_, handle) =>
 		{
@@ -175,7 +180,8 @@ internal static class Program
 			_ = _rpc.SetCursor(new SetCursorMessage() {Guid = guid.ToByteArray(), Cursor = cursor});
 		};
 
-		string currentUrl = state.Url;
+		// Not set until a page is really open, it may still be redirected or blocked
+		string? currentUrl = null;
 
 		overlay.AddressChanged += (_, url) =>
 		{
@@ -185,7 +191,10 @@ internal static class Program
 
 		overlay.TitleChanged += (_, title) =>
 		{
-			_ = _rpc.UrlChanged(guid, currentUrl, title);
+			if (currentUrl != null)
+			{
+				_ = _rpc.UrlChanged(guid, currentUrl, title);
+			}
 		};
 
 		overlay.FaviconLoaded += (_, pixels) =>
@@ -196,6 +205,11 @@ internal static class Program
 		overlay.OpenTabRequested += (_, url) =>
 		{
 			_ = _rpc.OpenTab(guid, url);
+		};
+
+		overlay.NavigationBlocked += (_, url) =>
+		{
+			_ = _rpc.NavigationBlocked(guid, url);
 		};
 
 		overlay.Initialise();

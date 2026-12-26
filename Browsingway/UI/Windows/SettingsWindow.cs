@@ -36,6 +36,7 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 	private readonly GeneralSettingsTab _generalTab;
 	private readonly OverlaySettingsTab _overlayTab;
 	private readonly ISharedImmediateTexture? _warningTexture;
+	private readonly AllowedSites _allowedSites;
 
 	// Layout constants
 	private static float SidebarWidth => 120f * ImGuiHelpers.GlobalScale;
@@ -45,7 +46,8 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 		OverlayManager overlayManager,
 		Configuration config,
 		Func<bool> getActAvailable,
-		string pluginDir)
+		string pluginDir,
+		AllowedSites allowedSites)
 		: base("Browsingway Settings###BrowsingwaySettings")
 	{
 		_services = services;
@@ -63,6 +65,8 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 
 		// Initialize tabs
 		_generalTab = new GeneralSettingsTab(_config);
+		_allowedSites = allowedSites;
+		_allowedSites.SiteAdded += _generalTab.OnSiteAllowed;
 		_overlayTab = new OverlaySettingsTab(_config, _overlayManager, _getActAvailable, _warningTexture);
 
 		SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(600, 400), MaximumSize = new Vector2(1200, 800) };
@@ -73,6 +77,7 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 	public void Dispose()
 	{
 		_services.PluginInterface.UiBuilder.OpenConfigUi -= Open;
+		_allowedSites.SiteAdded -= _generalTab.OnSiteAllowed;
 	}
 
 	public void Open() => IsOpen = true;

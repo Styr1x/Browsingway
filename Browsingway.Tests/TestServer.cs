@@ -16,11 +16,15 @@ internal sealed class TestServer : IDisposable
 	private readonly ConcurrentDictionary<string, string> _redirects = new();
 	private readonly ConcurrentDictionary<string, System.Collections.Specialized.NameValueCollection> _headers = new();
 	private readonly string _root;
+	private readonly string _otherRoot;
 
 	public TestServer()
 	{
-		_root = $"http://localhost:{FindFreePort()}";
+		int port = FindFreePort();
+		_root = $"http://localhost:{port}";
+		_otherRoot = $"http://127.0.0.1:{port}";
 		_listener.Prefixes.Add(_root + "/");
+		_listener.Prefixes.Add(_otherRoot + "/");
 		_listener.Start();
 		_ = Task.Run(Run);
 	}
@@ -35,6 +39,10 @@ internal sealed class TestServer : IDisposable
 	}
 
 	public string Url(string path) => _root + path;
+
+	/// <summary>The same page on another site.</summary>
+	public string OtherUrl(string path) => _otherRoot + path;
+
 	public int Hits(string path) => _hits.GetValueOrDefault(path);
 
 	public string? LastHeader(string path, string name) => _headers[path][name];

@@ -8,7 +8,7 @@ namespace Browsingway.Tests;
 public sealed class ChatLinkTests : IDisposable
 {
 	private readonly FakeDalamud _dalamud = new();
-	private readonly Configuration _config = new() { Version = 1 };
+	private readonly Configuration _config = new() { Version = 1, OpenLinksFromChat = true };
 	private readonly List<string> _opened = [];
 	private readonly ChatLinkHandler _handler;
 

@@ -44,6 +44,11 @@ public class RendererRpc(string name) : IpcBase(name)
 		await SendCall(new RpcCall() { Favicon = new FaviconMessage() { Guid = id.ToByteArray(), Size = size, Pixels = pixels } });
 	}
 
+	public async Task NavigationBlocked(Guid id, string url)
+	{
+		await SendCall(new RpcCall() { NavigationBlocked = new NavigationBlockedMessage() { Guid = id.ToByteArray(), Url = url } });
+	}
+
 	public async Task OpenTab(Guid id, string url)
 	{
 		await SendCall(new RpcCall() { OpenTab = new OpenTabMessage() { Guid = id.ToByteArray(), Url = url } });

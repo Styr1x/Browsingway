@@ -15,11 +15,16 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 	public event Action<UrlChangedMessage>? UrlChanged;
 	public event Action<OpenTabMessage>? OpenTab;
 	public event Action<FaviconMessage>? Favicon;
+	public event Action<NavigationBlockedMessage>? NavigationBlocked;
 
 	// Declarative state sync - sends all overlay states to renderer
-	public async Task SyncOverlays(IReadOnlyList<OverlayState> overlays)
+	// allowedSites: the only sites browser tabs may open, null for no restriction
+	public async Task SyncOverlays(IReadOnlyList<OverlayState> overlays, IReadOnlyList<string>? allowedSites = null)
 	{
-		await SendCall(new RpcCall() { SyncOverlays = new SyncOverlaysMessage() { Overlays = overlays.ToList() } });
+		await SendCall(new RpcCall()
+		{
+			SyncOverlays = new SyncOverlaysMessage() { Overlays = overlays.ToList(), RestrictSites = allowedSites != null, AllowedSites = allowedSites?.ToList() }
+		});
 	}
 
 	// Imperative actions (user-triggered, not state)
@@ -79,6 +84,9 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 				break;
 			case { Favicon: not null }:
 				Favicon?.Invoke(call.Favicon);
+				break;
+			case { NavigationBlocked: not null }:
+				NavigationBlocked?.Invoke(call.NavigationBlocked);
 				break;
 		}
 	}

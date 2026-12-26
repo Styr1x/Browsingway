@@ -23,6 +23,7 @@ internal class Overlay : IDisposable
 	private string _customCss;
 	private string _customJs;
 	private readonly bool _isBrowserTab;
+	private readonly Func<string, bool> _isSiteAllowed;
 	private bool _paused;
 	private MouseButton _pressedButtons;
 	private volatile int _faviconVersion; // changes when a pending favicon is outdated
@@ -32,9 +33,10 @@ internal class Overlay : IDisposable
 	public event EventHandler<string>? TitleChanged;
 	public event EventHandler<byte[]>? FaviconLoaded;
 	public event EventHandler<string>? OpenTabRequested;
+	public event EventHandler<string>? NavigationBlocked;
 
 	public Overlay(string id, string url, float zoom, bool muted, int framerate, string customCss, string customJs,
-		bool isBrowserTab, bool paused, TextureRenderHandler renderHandler)
+		bool isBrowserTab, bool paused, Func<string, bool> isSiteAllowed, TextureRenderHandler renderHandler)
 	{
 		_id = id;
 		_url = url;
@@ -44,6 +46,7 @@ internal class Overlay : IDisposable
 		_customCss = customCss;
 		_customJs = customJs;
 		_isBrowserTab = isBrowserTab;
+		_isSiteAllowed = isSiteAllowed;
 		_paused = paused;
 		RenderHandler = renderHandler;
 	}
@@ -134,6 +137,10 @@ internal class Overlay : IDisposable
 			var lifeSpanHandler = new TabLifeSpanHandler();
 			lifeSpanHandler.OpenTabRequested += (_, url) => OpenTabRequested?.Invoke(this, url);
 			_browser.LifeSpanHandler = lifeSpanHandler;
+
+			var requestHandler = new TabRequestHandler(_isSiteAllowed);
+			requestHandler.NavigationBlocked += (_, url) => NavigationBlocked?.Invoke(this, url);
+			_browser.RequestHandler = requestHandler;
 		}
 
 		Rect size = RenderHandler.GetViewRect();

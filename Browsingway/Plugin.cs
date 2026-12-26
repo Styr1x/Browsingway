@@ -101,9 +101,6 @@ public class Plugin : IDalamudPlugin
 		// Create visibility tracker
 		_visibilityTracker = new GameEnvTracker(_services, _actManager);
 
-		// Create overlay manager
-		_overlayManager = new OverlayManager(_services, _renderProcess, _pluginDir, _windowSystem, _visibilityTracker);
-
 		// Load configuration
 		_config = _services.PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
 
@@ -114,13 +111,19 @@ public class Plugin : IDalamudPlugin
 			_services.PluginLog.Info("Migrated configuration from legacy format");
 		}
 
+		AllowedSites allowedSites = new(_config, () => _services.PluginInterface.SavePluginConfig(_config));
+
+		// Create overlay manager
+		_overlayManager = new OverlayManager(_services, _renderProcess, _pluginDir, _windowSystem, _visibilityTracker, allowedSites);
+
 		// Create settings window
 		_settingsWindow = new SettingsWindow(
 			_services,
 			_overlayManager,
 			_config,
 			() => _actManager.IsRunning,
-			_pluginDir);
+			_pluginDir,
+			allowedSites);
 
 		_windowSystem.AddWindow(_settingsWindow);
 
@@ -130,7 +133,8 @@ public class Plugin : IDalamudPlugin
 			_overlayManager,
 			_renderProcess,
 			_config,
-			_pluginDir);
+			_pluginDir,
+			allowedSites);
 
 		_windowSystem.AddWindow(_browserWindow);
 

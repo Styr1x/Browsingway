@@ -24,14 +24,18 @@ public abstract partial class UiTest : IDisposable
 			Dalamud = new FakeDalamud((nint)fixture.Graphics.Device);
 		}
 
+		AllowedSites = new AllowedSites(Config, () => SavedConfigs++);
 		_environment = new GameEnvTracker(Dalamud.Services, new ActManager(Dalamud.Services));
-		Overlays = new OverlayManager(Dalamud.Services, fixture.RenderProcess, DevPaths.PluginDir, WindowSystem, _environment);
+		Overlays = new OverlayManager(Dalamud.Services, fixture.RenderProcess, DevPaths.PluginDir, WindowSystem, _environment, AllowedSites);
 		fixture.Rpc.RendererReady += OnRendererReady;
 	}
 
 	private protected RendererFixture Fixture { get; }
 	private protected FakeDalamud Dalamud { get; }
 	private protected OverlayManager Overlays { get; }
+	private protected Configuration Config { get; } = new() { Version = 1 };
+	private protected AllowedSites AllowedSites { get; }
+	private protected int SavedConfigs { get; private set; }
 	private protected WindowSystem WindowSystem { get; } = new("Tests");
 	private protected TestServer Server { get; } = new();
 

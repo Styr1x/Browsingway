@@ -54,6 +54,74 @@ public class SettingsUiTests
 		Assert.False(general.IsDirty());
 	}
 
+	[Fact]
+	public void EnablingChatLinksNeedsAConfirmation()
+	{
+		_config.OpenLinksFromChat = false;
+		GeneralSettingsTab general = new(_config);
+
+		ClickChatLinks(general);
+		ImGuiWindowPtr warning = ImGuiP.FindWindowByName("Open links from chat?");
+		Assert.True(!warning.IsNull && warning.Active);
+		Assert.False(general._openLinksFromChat);
+		Assert.False(general.IsDirty());
+
+		// The recommended button is the first one
+		Click(warning.Pos + new Vector2(30, warning.Size.Y - 18), general.Draw);
+		Assert.True(general._openLinksFromChat);
+		Assert.True(general._onlyAllowedSites);
+
+		general.ApplyChanges();
+		Assert.True(_config.OpenLinksFromChat);
+		Assert.True(_config.OnlyAllowedSites);
+
+		// No questions when turning it off
+		ClickChatLinks(general);
+		Assert.False(general._openLinksFromChat);
+	}
+
+	/// <summary>
+	/// Finds the checkbox by its tooltip, it is the second one after the start page.
+	/// </summary>
+	private static void ClickChatLinks(GeneralSettingsTab general)
+	{
+		int tooltips = 0;
+		bool wasActive = false;
+		for (int y = 24; y < 600; y += 3)
+		{
+			ImGui.GetIO().AddMousePosEvent(45, y);
+			bool isActive = false;
+			Frame(() =>
+			{
+				general.Draw();
+				ImGuiWindowPtr tooltip = ImGuiP.FindWindowByName("##Tooltip_00");
+				isActive = !tooltip.IsNull && tooltip.Active;
+			});
+			if (isActive && !wasActive && ++tooltips == 2)
+			{
+				Click(new Vector2(45, y + 3), general.Draw);
+				return;
+			}
+
+			wasActive = isActive;
+		}
+
+		Assert.Fail("Checkbox not found");
+	}
+
+	private static void Click(Vector2 position, Action draw)
+	{
+		ImGuiIOPtr io = ImGui.GetIO();
+		io.AddMousePosEvent(position.X, position.Y);
+		Frame(draw);
+		Frame(draw);
+		io.AddMouseButtonEvent(0, true);
+		Frame(draw);
+		Frame(draw);
+		io.AddMouseButtonEvent(0, false);
+		for (int i = 0; i < 3; i++) Frame(draw);
+	}
+
 	private void ClickPlus()
 	{
 		ImGuiIOPtr io = ImGui.GetIO();

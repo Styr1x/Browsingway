@@ -7,8 +7,9 @@ namespace Browsingway.Renderer;
 
 /// <summary>
 /// Downloads and decodes favicons.
-/// Images from websites are untrusted, so Chromium does both. Decoding happens in a hidden page and therefore in its
-/// sandbox. The result is a small image of a fixed size, nothing else leaves this process.
+/// Images from websites are untrusted, so Chromium does both. Decoding happens in a hidden page and therefore in another
+/// process, but CefSharp doesn't support Chromium's sandbox. The result is a small image of a fixed size, nothing else is
+/// passed to the game.
 /// </summary>
 internal static class FaviconLoader
 {

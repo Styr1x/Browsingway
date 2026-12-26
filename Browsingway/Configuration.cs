@@ -14,8 +14,10 @@ internal sealed class Configuration : IPluginConfiguration
 	public RenderingBackend Backend { get; set; } = RenderingBackend.CEF;
 
 	// Browser
-	public bool OpenLinksFromChat { get; set; } = true;
+	public bool OpenLinksFromChat { get; set; }
 	public string BrowserStartPage { get; set; } = "about:blank";
+	public bool OnlyAllowedSites { get; set; }
+	public List<string> AllowedSites { get; init; } = [];
 
 	// IPC
 	public bool AllowEphemeralWindows { get; set; } = false;

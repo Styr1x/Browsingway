@@ -25,6 +25,9 @@ table OverlayState (fs_serializer) {
 // Sync all overlay states at once (declarative)
 table SyncOverlaysMessage (fs_serializer) {
     Overlays: [OverlayState] (required);
+    // Browser tabs may only open these sites if set, overlays are not affected
+    RestrictSites: bool;
+    AllowedSites: [string];
 }
 
 // Imperative actions (user-triggered, not state)
