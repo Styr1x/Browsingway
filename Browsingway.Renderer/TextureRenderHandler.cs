@@ -46,8 +46,12 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 	private bool _textureReadyPending = true;
 	private ID3D11Texture2D* _viewTexture;
 
+	// Chromium can still call us while or after the browser gets closed
+	private bool _isDisposed;
+
 	public TextureRenderHandler(Size size)
 	{
+		Size = size;
 		_sharedTexture = BuildViewTexture(size, true);
 		_viewTexture = BuildViewTexture(size, false);
 	}
@@ -74,15 +78,7 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 		}
 	}
 
-	public Size Size
-	{
-		get
-		{
-			D3D11_TEXTURE2D_DESC texDesc;
-			_sharedTexture->GetDesc(&texDesc);
-			return new Size((int)texDesc.Width, (int)texDesc.Height);
-		}
-	}
+	public Size Size { get; private set; }
 
 	public event EventHandler<Cursor>? CursorChanged;
 
@@ -93,32 +89,33 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 
 	public void Dispose()
 	{
-		_sharedTexture->Release();
-		_viewTexture->Release();
-		if (_popupTexture != null)
+		// Waits for a paint in progress
+		lock (_renderLock)
 		{
-			_popupTexture->Release();
-		}
+			if (_isDisposed)
+			{
+				return;
+			}
 
-		foreach (IntPtr texturePtr in _obsoleteTextures)
-		{
-			((ID3D11Texture2D*)texturePtr)->Release();
+			_isDisposed = true;
+			_sharedTexture->Release();
+			_viewTexture->Release();
+			if (_popupTexture != null)
+			{
+				_popupTexture->Release();
+			}
+
+			foreach (IntPtr texturePtr in _obsoleteTextures)
+			{
+				((ID3D11Texture2D*)texturePtr)->Release();
+			}
 		}
 	}
 
 	public Rect GetViewRect()
 	{
-		// There's a very small chance that OnPaint's cleanup will delete the current _sharedTexture midway through this function -
-		// Try a few times just in case before failing out with an obviously-wrong value
-		// hi adam
-		// TODO: proper threading model instead of shitty hacks
-		for (int i = 0; i < 5; i++)
-		{
-			try { return GetViewRectInternal(); }
-			catch (NullReferenceException) { }
-		}
-
-		return new Rect(0, 0, 1, 1);
+		Size size = Size;
+		return DpiScaling.ScaleViewRect(new Rect(0, 0, size.Width, size.Height));
 	}
 
 	public void OnAcceleratedPaint(PaintElementType type, Rect dirtyRect, AcceleratedPaintInfo acceleratedPaintInfo)
@@ -133,6 +130,11 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 
 		lock (_renderLock)
 		{
+			if (_isDisposed)
+			{
+				return;
+			}
+
 			ID3D11Texture2D* targetTexture = type switch
 			{
 				PaintElementType.View => _viewTexture,
@@ -314,26 +316,32 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 
 	public void OnPopupSize(Rect rect)
 	{
-		_popupRect = DpiScaling.ScaleScreenRect(rect);
-
-		// I'm really not sure if this happens. If it does, frequently - will probably need 2x shared textures and some jazz.
-		D3D11_TEXTURE2D_DESC texDesc;
-		_sharedTexture->GetDesc(&texDesc);
-		if (_popupRect.Width > texDesc.Width || _popupRect.Height > texDesc.Height)
+		lock (_renderLock)
 		{
-			Console.Error.WriteLine(
-				$"Trying to build popup layer ({_popupRect.Width}x{_popupRect.Height}) larger than primary surface ({texDesc.Width}x{texDesc.Height}).");
-		}
+			if (_isDisposed)
+			{
+				return;
+			}
 
-		// Get a reference to the old _sharedTexture, we'll make sure to assign a new _sharedTexture before disposing the old one.
-		ID3D11Texture2D* oldTexture = _popupTexture;
+			_popupRect = DpiScaling.ScaleScreenRect(rect);
 
-		// Build a _sharedTexture for the new sized popup
-		_popupTexture = BuildViewTexture(new Size(_popupRect.Width, _popupRect.Height), false);
+			// I'm really not sure if this happens. If it does, frequently - will probably need 2x shared textures and some jazz.
+			if (_popupRect.Width > Size.Width || _popupRect.Height > Size.Height)
+			{
+				Console.Error.WriteLine(
+					$"Trying to build popup layer ({_popupRect.Width}x{_popupRect.Height}) larger than primary surface ({Size.Width}x{Size.Height}).");
+			}
 
-		if (oldTexture != null)
-		{
-			oldTexture->Release();
+			// Get a reference to the old _sharedTexture, we'll make sure to assign a new _sharedTexture before disposing the old one.
+			ID3D11Texture2D* oldTexture = _popupTexture;
+
+			// Build a _sharedTexture for the new sized popup
+			_popupTexture = BuildViewTexture(new Size(_popupRect.Width, _popupRect.Height), false);
+
+			if (oldTexture != null)
+			{
+				oldTexture->Release();
+			}
 		}
 	}
 
@@ -380,11 +388,16 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 	{
 		lock (_renderLock)
 		{
-			// TODO: make this thread unsafe crap thread safe crap
+			if (_isDisposed)
+			{
+				return;
+			}
+
 			ID3D11Texture2D* oldTexture1 = _sharedTexture;
 			ID3D11Texture2D* oldTexture2 = _viewTexture;
 			_sharedTexture = BuildViewTexture(size, true);
 			_viewTexture = BuildViewTexture(size, false);
+			Size = size;
 			_obsoleteTextures.Add((IntPtr)oldTexture1);
 			_obsoleteTextures.Add((IntPtr)oldTexture2);
 
@@ -443,13 +456,6 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 		}
 
 		return texture;
-	}
-
-	private Rect GetViewRectInternal()
-	{
-		D3D11_TEXTURE2D_DESC texDesc;
-		_sharedTexture->GetDesc(&texDesc);
-		return DpiScaling.ScaleViewRect(new Rect(0, 0, (int)texDesc.Width, (int)texDesc.Height));
 	}
 
 	public void SetMousePosition(int x, int y)

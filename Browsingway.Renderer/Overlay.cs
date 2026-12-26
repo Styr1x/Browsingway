@@ -55,13 +55,13 @@ internal class Overlay : IDisposable
 
 	public void Dispose()
 	{
-		RenderHandler.Dispose();
-
 		if (_browser is not null)
 		{
 			_browser.RenderHandler = null;
 			_browser.Dispose();
 		}
+
+		RenderHandler.Dispose();
 	}
 
 	/// <summary>

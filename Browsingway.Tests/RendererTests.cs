@@ -135,6 +135,33 @@ public sealed partial class RendererTests : IDisposable
 	}
 
 	[RendererFact]
+	public void ClosingPagesWhileTheyArePaintedDoesNotCrash()
+	{
+		int process = _fixture.RenderProcess.Process.Id;
+		Guid current = Guid.Empty;
+		using AutoResetEvent isOpen = new(false);
+		void OnUrlChanged(UrlChangedMessage msg)
+		{
+			if (new Guid(msg.Guid.Span) == current) isOpen.Set();
+		}
+
+		// Every round closes the page before, right when it gets painted for the first time.
+		// Depends on timing: a failure is a real bug, but a pass is no proof.
+		_fixture.Rpc.UrlChanged += OnUrlChanged;
+		for (int i = 0; i < 60; i++)
+		{
+			current = Guid.NewGuid();
+			_ = _fixture.Rpc.SyncOverlays([CreateState(current, "/page", 400)]);
+			Assert.True(isOpen.WaitOne(TimeSpan.FromSeconds(5)), $"Page {i} was not opened");
+		}
+
+		_fixture.Rpc.UrlChanged -= OnUrlChanged;
+
+		Assert.Equal(process, _fixture.RenderProcess.Process.Id);
+		Assert.False(_fixture.RenderProcess.Process.HasExited);
+	}
+
+	[RendererFact]
 	public void HangingRendererDoesNotBlockTheGame()
 	{
 		nint process = _fixture.RenderProcess.Process.Handle;
@@ -211,14 +238,14 @@ public sealed partial class RendererTests : IDisposable
 
 	private void Sync(string path, int width = 400)
 	{
-		_ = _fixture.Rpc.SyncOverlays([
-			new OverlayState
-			{
-				Guid = _guid.ToByteArray(), Id = "Test", Url = _server.Url(path), Width = width, Height = 300,
-				Framerate = 30, Zoom = 100, CustomCss = "", CustomJs = ""
-			}
-		]);
+		_ = _fixture.Rpc.SyncOverlays([CreateState(_guid, path, width)]);
 	}
+
+	private OverlayState CreateState(Guid guid, string path, int width) => new()
+	{
+		Guid = guid.ToByteArray(), Id = "Test", Url = _server.Url(path), Width = width, Height = 300,
+		Framerate = 60, Zoom = 100, CustomCss = "", CustomJs = ""
+	};
 
 	[LibraryImport("ntdll.dll")]
 	private static partial int NtSuspendProcess(nint process);
