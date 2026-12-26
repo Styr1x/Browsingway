@@ -8,7 +8,7 @@ internal static class CefHandler
 {
 	public static string RootCachePath { get; private set; } = null!;
 
-	public static void Initialise(string cefAssemblyPath, string cefCacheDir, int parentPid)
+	public static void Initialise(string cefAssemblyPath, string cefCacheDir, int parentPid, int remoteDebuggingPort)
 	{
 		CefSettings settings = new()
 		{
@@ -26,6 +26,15 @@ internal static class CefHandler
 				"The game is running as a privileged process (e.g. as admin). This is a big security risk. It will also weaken CEF's security features. Please restart the game as a normal user.");
 			settings.CefCommandLineArgs.Add("do-not-de-elevate");
 		}
+
+#if DEBUG
+		// Never enable this in release builds: every local program could take over the pages, including their logins
+		if (remoteDebuggingPort > 0)
+		{
+			settings.RemoteDebuggingPort = remoteDebuggingPort;
+			Console.WriteLine($"Pages can be inspected at http://localhost:{remoteDebuggingPort}");
+		}
+#endif
 
 		settings.EnableAudio();
 		settings.SetOffScreenRenderingBestPerformanceArgs();

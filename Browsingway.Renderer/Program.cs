@@ -49,10 +49,24 @@ internal static class Program
 		_parentWatchThread = new Thread(WatchParentStatus);
 		_parentWatchThread.Start(args.ParentPid);
 
+#if DEBUG
+		if (args.WaitForDebugger)
+		{
+			Console.WriteLine($"Waiting for a debugger to attach to process {Environment.ProcessId}...");
+			while (!Debugger.IsAttached)
+			{
+				if (_waitHandle.WaitOne(100))
+				{
+					return; // plugin was unloaded in the meantime
+				}
+			}
+		}
+#endif
+
 		AppDomain.CurrentDomain.FirstChanceException += (_, e) => Console.Error.WriteLine(e.Exception.ToString());
 
 		bool dxRunning = DxHandler.Initialise(new LUID {LowPart = args.DxgiAdapterLuidLow, HighPart = args.DxgiAdapterLuidHigh});
-		CefHandler.Initialise(_cefAssemblyDir, args.CefCacheDir, args.ParentPid);
+		CefHandler.Initialise(_cefAssemblyDir, args.CefCacheDir, args.ParentPid, args.RemoteDebuggingPort);
 
 		InitializeIpc(args.IpcChannelName);
 

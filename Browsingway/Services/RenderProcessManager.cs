@@ -1,6 +1,7 @@
 using Browsingway.Common;
 using Browsingway.Common.Ipc;
 using Browsingway.UI;
+using Dalamud.Plugin.Services;
 using System.Diagnostics;
 
 namespace Browsingway.Services;
@@ -15,6 +16,7 @@ internal class RenderProcessManager : IDisposable
 	private readonly string _ipcChannelName;
 	private readonly string _keepAliveHandleName;
 	private readonly int _parentPid;
+	private readonly int _remoteDebuggingPort;
 	private readonly string _pluginDir;
 	private readonly ServiceContainer _services;
 
@@ -22,17 +24,26 @@ internal class RenderProcessManager : IDisposable
 	private const uint _checkDelaySeconds = 1;
 	private const uint _processOkAfterSeconds = 5;
 
+#if DEBUG
+	private const int _defaultRemoteDebuggingPort = 9223;
+#else
+	private const int _defaultRemoteDebuggingPort = 0;
+#endif
+
 	private DateTime _lastRenderCheck = DateTime.MinValue;
 	private uint _restartCount;
 	private Process _process;
 	private bool _running;
+	private bool _restartRequested;
+	private bool _waitForDebugger;
 
 	public RenderProcessManager(
 		ServiceContainer services,
 		int pid,
 		string pluginDir,
 		string configDir,
-		DependencyManager dependencyManager)
+		DependencyManager dependencyManager,
+		int remoteDebuggingPort = _defaultRemoteDebuggingPort)
 	{
 		_services = services;
 		_keepAliveHandleName = $"BrowsingwayRendererKeepAlive{pid}";
@@ -41,11 +52,14 @@ internal class RenderProcessManager : IDisposable
 		_pluginDir = pluginDir;
 		_configDir = configDir;
 		_parentPid = pid;
+		_remoteDebuggingPort = remoteDebuggingPort;
 
 		Rpc = new BrowsingwayRpc(_ipcChannelName);
 
 		_process = SetupProcess();
 	}
+
+	internal Process Process => _process;
 
 	public void Dispose()
 	{
@@ -113,10 +127,20 @@ internal class RenderProcessManager : IDisposable
 			{
 				try
 				{
-					// process crashed, restart
-					_restartCount++;
-					_services.PluginLog.Error($"Render process crashed - will restart asap (attempt {_restartCount}/{_maxRestarts}).");
+					if (_restartRequested)
+					{
+						_services.PluginLog.Info("Restarting render process.");
+					}
+					else
+					{
+						// process crashed, restart
+						_restartCount++;
+						_services.PluginLog.Error($"Render process crashed - will restart asap (attempt {_restartCount}/{_maxRestarts}).");
+					}
+
 					_process = SetupProcess();
+					_restartRequested = false;
+					_waitForDebugger = false;
 					_process.Start();
 					_process.BeginOutputReadLine();
 					_process.BeginErrorReadLine();
@@ -144,15 +168,36 @@ internal class RenderProcessManager : IDisposable
 		if (!_running) { return; }
 
 		_running = false;
+		ShutDownProcess(_process);
+	}
 
+	/// <summary>
+	/// Restarts the render process. The new one gets started by <see cref="EnsureRenderProcessIsAlive"/>.
+	/// </summary>
+	/// <param name="waitForDebugger">Hold the new process until a debugger is attached. Debug builds only.</param>
+	/// <returns>False if the render process is not running.</returns>
+	public bool Restart(bool waitForDebugger)
+	{
+		if (!_running) { return false; }
+
+		_waitForDebugger = waitForDebugger;
+		_restartRequested = true;
+
+		Process process = _process;
+		Task.Run(() => ShutDownProcess(process));
+		return true;
+	}
+
+	private void ShutDownProcess(Process process)
+	{
 		// Grab the handle the process is waiting on and open it up
 		EventWaitHandle handle = new(false, EventResetMode.ManualReset, _keepAliveHandleName);
 		handle.Set();
 		handle.Dispose();
 
 		// Give the process a sec to gracefully shut down, then kill it
-		_process.WaitForExit(1000);
-		try { _process.Kill(); }
+		process.WaitForExit(1000);
+		try { process.Kill(); }
 		catch (InvalidOperationException) { }
 	}
 
@@ -194,13 +239,15 @@ internal class RenderProcessManager : IDisposable
 		RenderParams processArgs = new()
 		{
 			ParentPid = _parentPid,
-			DalamudAssemblyDir = Path.GetDirectoryName(_services.PluginLog.GetType().Assembly.Location)!,
+			DalamudAssemblyDir = Path.GetDirectoryName(typeof(IPluginLog).Assembly.Location)!,
 			CefAssemblyDir = cefAssemblyDir,
 			CefCacheDir = Path.Combine(_configDir, "cef-cache"),
 			DxgiAdapterLuidLow = DxHandler.AdapterLuid.LowPart,
 			DxgiAdapterLuidHigh = DxHandler.AdapterLuid.HighPart,
 			KeepAliveHandleName = _keepAliveHandleName,
-			IpcChannelName = _ipcChannelName
+			IpcChannelName = _ipcChannelName,
+			RemoteDebuggingPort = _remoteDebuggingPort,
+			WaitForDebugger = _waitForDebugger
 		};
 
 		Process process = new();

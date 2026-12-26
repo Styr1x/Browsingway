@@ -11,4 +11,7 @@ table RenderParams (fs_serializer) {
     IpcChannelName : string (required);
     KeepAliveHandleName : string (required);
     ParentPid : int;
+    // Development only, ignored by release builds of the renderer
+    RemoteDebuggingPort : int;
+    WaitForDebugger : bool;
 }

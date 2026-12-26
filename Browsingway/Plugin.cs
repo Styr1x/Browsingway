@@ -224,9 +224,36 @@ public class Plugin : IDalamudPlugin
 			case "overlay":
 				_commandHandler?.Handle(subcommandArgs);
 				break;
+#if DEBUG
+			case "dev":
+				HandleDevCommand(subcommandArgs);
+				break;
+#endif
 			default:
 				_services.Chat.PrintError($"Unknown subcommand '{args[0]}'. Valid subcommands are: config,browser,overlay,inlay.");
 				break;
 		}
 	}
+
+#if DEBUG
+	private void HandleDevCommand(string args)
+	{
+		if (args is not ("restart" or "restart wait"))
+		{
+			_services.Chat.PrintError("Unknown dev command. Valid commands are: restart,restart wait.");
+			return;
+		}
+
+		bool wait = args == "restart wait";
+		if (_renderProcess?.Restart(wait) != true)
+		{
+			_services.Chat.PrintError("The render process is not running.");
+			return;
+		}
+
+		_services.Chat.Print(wait
+			? "Restarting the render process. It waits for a debugger, the process ID is in the log."
+			: "Restarting the render process.");
+	}
+#endif
 }
