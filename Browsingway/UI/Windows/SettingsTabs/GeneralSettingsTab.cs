@@ -200,7 +200,7 @@ internal class GeneralSettingsTab
 		ImGui.TextColored(new Vector4(1f, 0.8f, 0f, 1f), "Links in chat come from other players and can lead to harmful websites.");
 		ImGui.Spacing();
 		ImGui.TextWrapped("The browser of Browsingway protects you less than a normal one. It only gets security updates together with the plugin, " +
-			"and it runs without the sandbox that isolates websites from your PC.");
+			"and it isolates websites less strictly from your PC.");
 		if (!_onlyAllowedSites)
 		{
 			ImGui.Spacing();

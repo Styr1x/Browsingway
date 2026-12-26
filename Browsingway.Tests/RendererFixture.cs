@@ -48,13 +48,16 @@ public sealed class RendererTheoryAttribute : TheoryAttribute
 
 public sealed class RendererFixture : IDisposable
 {
-	private readonly DirectoryInfo _cacheDir = Directory.CreateTempSubdirectory("BrowsingwayTests");
+	private readonly DirectoryInfo _configDir = Directory.CreateTempSubdirectory("BrowsingwayTests");
 	private readonly ConcurrentQueue<string> _log = new();
 	private RenderProcessManager? _renderProcess;
 	private volatile int _readyCount;
 
 	public unsafe RendererFixture()
 	{
+		OldCacheFile = Path.Combine(_configDir.CreateSubdirectory(@"cef-cache\old").FullName, "cookies");
+		File.WriteAllText(OldCacheFile, "");
+
 		ImGui.CreateContext();
 		ImGuiIOPtr io = ImGui.GetIO();
 		io.Handle->IniFilename = null;
@@ -67,6 +70,11 @@ public sealed class RendererFixture : IDisposable
 		Dalamud = new FakeDalamud((nint)Graphics.Device);
 		Dalamud.LogWritten += _log.Enqueue;
 	}
+
+	internal string CacheDir => Path.Combine(_configDir.FullName, "cef-cache");
+
+	/// <summary>A file from before the renderer was started, like in the cache of an older version.</summary>
+	internal string OldCacheFile { get; }
 
 	internal int RemoteDebuggingPort { get; } = TestServer.FindFreePort();
 	internal GraphicsDevice Graphics { get; }
@@ -83,7 +91,7 @@ public sealed class RendererFixture : IDisposable
 			{
 				DxHandler.Initialise(Dalamud.Services.PluginInterface);
 				DependencyManager dependencies = new(Dalamud.Services, DevPaths.PluginDir, DevPaths.InstalledConfigDir);
-				_renderProcess = new RenderProcessManager(Dalamud.Services, Environment.ProcessId, DevPaths.PluginDir, _cacheDir.FullName, dependencies, RemoteDebuggingPort);
+				_renderProcess = new RenderProcessManager(Dalamud.Services, Environment.ProcessId, DevPaths.PluginDir, _configDir.FullName, dependencies, RemoteDebuggingPort);
 				_renderProcess.Rpc!.RendererReady += _ => Interlocked.Increment(ref _readyCount);
 				_renderProcess.Start();
 				WaitUntil(() => ReadyCount > 0, "the renderer is ready", 20);
@@ -127,7 +135,7 @@ public sealed class RendererFixture : IDisposable
 		{
 			try
 			{
-				_cacheDir.Delete(true);
+				_configDir.Delete(true);
 				return;
 			}
 			catch (Exception e) when (e is IOException or UnauthorizedAccessException)

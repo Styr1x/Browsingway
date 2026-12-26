@@ -69,9 +69,13 @@ internal static class Program
 		AppDomain.CurrentDomain.FirstChanceException += (_, e) => Console.Error.WriteLine(e.Exception.ToString());
 
 		bool dxRunning = DxHandler.Initialise(new LUID {LowPart = args.DxgiAdapterLuidLow, HighPart = args.DxgiAdapterLuidHigh});
+		// Can't be opened anymore with reduced rights
+		_rpc = new RendererRpc(args.IpcChannelName);
+
+		ReducedRights.Apply(args.CefCacheDir);
 		CefHandler.Initialise(_cefAssemblyDir, args.CefCacheDir, args.ParentPid, args.RemoteDebuggingPort);
 
-		InitializeIpc(args.IpcChannelName);
+		InitializeIpc();
 
 		Console.WriteLine("Notifying on ready state.");
 
@@ -91,10 +95,8 @@ internal static class Program
 		CefHandler.Shutdown();
 	}
 
-	private static void InitializeIpc(string channelName)
+	private static void InitializeIpc()
 	{
-		_rpc = new RendererRpc(channelName);
-
 		// Declarative state sync
 		_rpc.SyncOverlays += RpcOnSyncOverlays;
 
