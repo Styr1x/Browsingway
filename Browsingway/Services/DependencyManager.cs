@@ -8,6 +8,9 @@ internal sealed record Dependency(string Url, string Directory, string Version, 
 
 public sealed class DependencyManager : IDisposable
 {
+	// Has to match the CefSharp package of the renderer
+	internal const string CefVersion = "158.0.7+g8900448+chromium-158.0.8127.108";
+
 	private const string DownloadDir = "downloads";
 
 	// Per-dependency special-cased progress values
@@ -18,8 +21,8 @@ public sealed class DependencyManager : IDisposable
 	private static readonly Dependency[] Dependencies =
 	[
 		new("https://github.com/Styr1x/Browsingway/releases/download/cef-binaries/cefsharp-{VERSION}.zip", "cef",
-			"143.0.9+ge88e818+chromium-143.0.7499.40",
-			"2911B142BE2B9F8555FD7A2FF28B47ADFFF531D4E509BD8E0020FA0771DADAA4")
+			CefVersion,
+			"AAC54CE1B2060DACBE5EF97148BF75FA6B2144D11A0CA672A88E3E8881056F67")
 	];
 
 	private readonly string _debugCheckDir;

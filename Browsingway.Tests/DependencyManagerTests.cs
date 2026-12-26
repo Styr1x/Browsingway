@@ -5,14 +5,12 @@ namespace Browsingway.Tests;
 
 public sealed class DependencyManagerTests : IDisposable
 {
-	private const string CurrentVersion = "143.0.9+ge88e818+chromium-143.0.7499.40";
-
 	private readonly DirectoryInfo _configDir = Directory.CreateTempSubdirectory("BrowsingwayTests");
 
 	public void Dispose() => _configDir.Delete(true);
 
 	[Theory]
-	[InlineData(CurrentVersion, true)]
+	[InlineData(DependencyManager.CefVersion, true)]
 	[InlineData("1.0", false)]
 	[InlineData(null, false)]
 	public void LooksForDependenciesInTheConfigDirectory(string? installedVersion, bool expectedReady)

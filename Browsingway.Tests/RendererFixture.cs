@@ -29,7 +29,7 @@ public sealed class RendererFactAttribute : FactAttribute
 
 	internal static string? SkipReason { get; } = DevPaths.IsCefInstalled
 		? null
-		: $"CEF is not installed. Start the game with Browsingway once, it gets installed to '{DevPaths.InstalledConfigDir}'.";
+		: $"CEF {DependencyManager.CefVersion} is not installed. Start the game with this version of Browsingway once, it gets installed to '{DevPaths.InstalledConfigDir}'.";
 }
 
 /// <summary>

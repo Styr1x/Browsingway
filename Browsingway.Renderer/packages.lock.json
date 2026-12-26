@@ -4,20 +4,20 @@
     "net10.0-windows7.0": {
       "CefSharp.Common.NETCore": {
         "type": "Direct",
-        "requested": "[143.0.90, )",
-        "resolved": "143.0.90",
-        "contentHash": "I2AJ18LKVe1IXF65Fg9kzjEjrdSpXVZ0QIrMPoHPwxXlIQo9fM+8oSO9VcFA+1AS+rc7WAi0QRC6xnrBqw/YmQ==",
+        "requested": "[158.0.70, )",
+        "resolved": "158.0.70",
+        "contentHash": "46MBYrASasNyzdICqbp9XnM7aYtMOSG7ECrrVBgVlAf0n79pDp+vgoYYJLw7qIg66XWFu8da+qTQ/lU6cYFaWQ==",
         "dependencies": {
-          "chromiumembeddedframework.runtime": "[143.0.9]"
+          "chromiumembeddedframework.runtime": "[158.0.7]"
         }
       },
       "CefSharp.OffScreen.NETCore": {
         "type": "Direct",
-        "requested": "[143.0.90, )",
-        "resolved": "143.0.90",
-        "contentHash": "LZkuQQEEGJ9yOBb3KAsTpFzUUnoht0Na1rOOoUTL21elRnTnGKHZg0fZJ1ymaLkzhBxIMNDiNmsHDzl95jpPCQ==",
+        "requested": "[158.0.70, )",
+        "resolved": "158.0.70",
+        "contentHash": "iUEet9V4b1IkFuKSyIcGv0B1kCQlYd0Au2PteU1USK0nqeqo2U56Huql5xB1yE30brQ+M+A1sZqE5Vaqbd+wbw==",
         "dependencies": {
-          "CefSharp.Common.NETCore": "[143.0.90]"
+          "CefSharp.Common.NETCore": "[158.0.70]"
         }
       },
       "SharedMemory": {
@@ -28,8 +28,8 @@
       },
       "chromiumembeddedframework.runtime": {
         "type": "Transitive",
-        "resolved": "143.0.9",
-        "contentHash": "YheTfOBPlREllTceyzSlZob4uuymVRHuZAb+65DADcPo9333p5DvFcyp/eCFYeQ3QuHdR2KU4YMdiYqPOv5LyQ=="
+        "resolved": "158.0.7",
+        "contentHash": "hNmamYax3Q7AhfPAoSbipAPmeSNAOingrFUO57kWIBPB/88L2HUTEq/ORbBxCybcs10E94mAySjbdMXKzWKpPA=="
       },
       "FlatSharp.Runtime": {
         "type": "Transitive",
@@ -47,25 +47,25 @@
     "net10.0-windows7.0/win-x64": {
       "CefSharp.Common.NETCore": {
         "type": "Direct",
-        "requested": "[143.0.90, )",
-        "resolved": "143.0.90",
-        "contentHash": "I2AJ18LKVe1IXF65Fg9kzjEjrdSpXVZ0QIrMPoHPwxXlIQo9fM+8oSO9VcFA+1AS+rc7WAi0QRC6xnrBqw/YmQ==",
+        "requested": "[158.0.70, )",
+        "resolved": "158.0.70",
+        "contentHash": "46MBYrASasNyzdICqbp9XnM7aYtMOSG7ECrrVBgVlAf0n79pDp+vgoYYJLw7qIg66XWFu8da+qTQ/lU6cYFaWQ==",
         "dependencies": {
-          "chromiumembeddedframework.runtime": "[143.0.9]"
+          "chromiumembeddedframework.runtime": "[158.0.7]"
         }
       },
       "chromiumembeddedframework.runtime": {
         "type": "Transitive",
-        "resolved": "143.0.9",
-        "contentHash": "YheTfOBPlREllTceyzSlZob4uuymVRHuZAb+65DADcPo9333p5DvFcyp/eCFYeQ3QuHdR2KU4YMdiYqPOv5LyQ==",
+        "resolved": "158.0.7",
+        "contentHash": "hNmamYax3Q7AhfPAoSbipAPmeSNAOingrFUO57kWIBPB/88L2HUTEq/ORbBxCybcs10E94mAySjbdMXKzWKpPA==",
         "dependencies": {
-          "chromiumembeddedframework.runtime.win-x64": "143.0.9"
+          "chromiumembeddedframework.runtime.win-x64": "158.0.7"
         }
       },
       "chromiumembeddedframework.runtime.win-x64": {
         "type": "Transitive",
-        "resolved": "143.0.9",
-        "contentHash": "RvNr25vLTty2J6vdQzytwv55ce1qUotU2fXPmI/KZK8t4CFEeaS9jfkBavpsOaEYVKVWgIyne28ZxeA7STOoTA=="
+        "resolved": "158.0.7",
+        "contentHash": "J+Ph0G7FOSQsDP7MdtrfNDhnc97hqjmFjzFI75u7aPUCnLlhYYXWuNSIIpaiTBC015bk9Nu+xdpkUjZeFx0WFg=="
       }
     }
   }
