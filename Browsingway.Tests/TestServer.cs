@@ -1,0 +1,80 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+
+namespace Browsingway.Tests;
+
+/// <summary>
+/// Local web server which counts the requests. Pages report events by requesting other paths.
+/// </summary>
+internal sealed class TestServer : IDisposable
+{
+	private readonly HttpListener _listener = new();
+	private readonly ConcurrentDictionary<string, int> _hits = new();
+	private readonly ConcurrentDictionary<string, string> _pages = new();
+	private readonly ConcurrentDictionary<string, string> _redirects = new();
+	private readonly string _root;
+
+	public TestServer()
+	{
+		_root = $"http://localhost:{FindFreePort()}";
+		_listener.Prefixes.Add(_root + "/");
+		_listener.Start();
+		_ = Task.Run(Run);
+	}
+
+	public void Dispose() => _listener.Close();
+
+	public static int FindFreePort()
+	{
+		using TcpListener listener = new(IPAddress.Loopback, 0);
+		listener.Start();
+		return ((IPEndPoint)listener.LocalEndpoint).Port;
+	}
+
+	public string Url(string path) => _root + path;
+	public int Hits(string path) => _hits.GetValueOrDefault(path);
+
+	public TestServer Page(string path, string html)
+	{
+		_pages[path] = html;
+		return this;
+	}
+
+	public TestServer Redirect(string path, string target)
+	{
+		_redirects[path] = target;
+		return this;
+	}
+
+	private async Task Run()
+	{
+		while (_listener.IsListening)
+		{
+			try
+			{
+				HttpListenerContext context = await _listener.GetContextAsync();
+				string path = context.Request.Url!.AbsolutePath;
+				_hits.AddOrUpdate(path, 1, (_, count) => count + 1);
+
+				context.Response.Headers["Cache-Control"] = "no-store";
+				if (_redirects.TryGetValue(path, out string? target))
+				{
+					context.Response.Redirect(target);
+				}
+				else
+				{
+					context.Response.ContentType = path.EndsWith(".png") ? "image/png" : "text/html";
+					await context.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(_pages.GetValueOrDefault(path, "")));
+				}
+
+				context.Response.Close();
+			}
+			catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+			{
+				// Request was aborted or the server is shutting down
+			}
+		}
+	}
+}

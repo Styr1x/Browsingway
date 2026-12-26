@@ -13,7 +13,7 @@ internal class GeneralSettingsTab
 	// Edit state, _config is not modified until ApplyChanges
 	private RenderingBackend _backend;
 	private bool _openLinksFromChat;
-	private string _browserStartPage = "";
+	internal string _browserStartPage = "";
 	private bool _allowEphemeralWindows;
 	private bool _allowConfigChanges;
 

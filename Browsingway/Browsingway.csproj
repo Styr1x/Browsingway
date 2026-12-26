@@ -26,6 +26,12 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<InternalsVisibleTo Include="Browsingway.DevHost" />
+		<InternalsVisibleTo Include="Browsingway.DevSupport" />
+		<InternalsVisibleTo Include="Browsingway.Tests" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<ProjectReference Include="..\Browsingway.Common\Browsingway.Common.csproj" />
 		<ProjectReference Include="..\Browsingway.Renderer\Browsingway.Renderer.csproj" ReferenceOutputAssembly="false" />
 	</ItemGroup>

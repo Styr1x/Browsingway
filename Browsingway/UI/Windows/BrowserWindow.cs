@@ -4,7 +4,6 @@ using Browsingway.Interop;
 using Browsingway.Services;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Components;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Textures.TextureWraps;
 using Dalamud.Interface.Utility;
@@ -89,6 +88,11 @@ internal sealed class BrowserWindow : Window, IDisposable
 		// Register as main UI window
 		_services.PluginInterface.UiBuilder.OpenMainUi += Open;
 	}
+
+	internal IReadOnlyList<BrowserTab> Tabs => _tabs;
+	internal BrowserTab ActiveTab => _tabs[_activeTabIndex];
+	internal Vector2 ContentPos => _contentPos;
+	internal bool IsMouseInContent => _mouseInContent;
 
 	public void Open() => IsOpen = true;
 
@@ -276,6 +280,17 @@ internal sealed class BrowserWindow : Window, IDisposable
 		}
 	}
 
+	/// <summary>
+	/// Same as ImGuiComponents.IconButton, but doesn't need the font service of a running Dalamud instance.
+	/// </summary>
+	private bool IconButton(FontAwesomeIcon icon)
+	{
+		using (_services.PluginInterface.UiBuilder.IconFontHandle.Push())
+		{
+			return ImGui.Button(icon.ToIconString(), new Vector2(0, ImGui.GetFrameHeight()));
+		}
+	}
+
 	private void DrawNavigationBar()
 	{
 		// Ensure we have at least one tab
@@ -292,7 +307,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		BrowserTab activeTab = _tabs[_activeTabIndex];
 
 		// Back button
-		if (ImGuiComponents.IconButton(FontAwesomeIcon.ArrowLeft))
+		if (IconButton(FontAwesomeIcon.ArrowLeft))
 		{
 			_overlayManager.GoBack(activeTab.OverlayGuid);
 		}
@@ -304,7 +319,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		ImGui.SameLine();
 
 		// Forward button
-		if (ImGuiComponents.IconButton(FontAwesomeIcon.ArrowRight))
+		if (IconButton(FontAwesomeIcon.ArrowRight))
 		{
 			_overlayManager.GoForward(activeTab.OverlayGuid);
 		}
@@ -316,7 +331,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		ImGui.SameLine();
 
 		// Reload button
-		if (ImGuiComponents.IconButton(FontAwesomeIcon.Redo))
+		if (IconButton(FontAwesomeIcon.Redo))
 		{
 			_overlayManager.Reload(activeTab.OverlayGuid, BrowserInputHelper.GetModifiers().HasFlag(InputModifier.Control));
 		}
@@ -637,7 +652,13 @@ internal sealed class BrowserWindow : Window, IDisposable
 		return WndProcResult.HandledWith(0);
 	}
 
-	private void AddTab()
+	internal void SelectTab(BrowserTab tab)
+	{
+		_activeTabIndex = _tabs.IndexOf(tab);
+		_tabToSelect = tab;
+	}
+
+	internal void AddTab()
 	{
 		string startPage = GetStartPage();
 
@@ -645,15 +666,14 @@ internal sealed class BrowserWindow : Window, IDisposable
 		int existingNewTabIndex = _tabs.FindIndex(t => t.Url == startPage && t.Name == "New Tab");
 		if (existingNewTabIndex >= 0)
 		{
-			_activeTabIndex = existingNewTabIndex;
-			_tabToSelect = _tabs[existingNewTabIndex];
+			SelectTab(_tabs[existingNewTabIndex]);
 			return;
 		}
 
 		OpenTab(startPage, "New Tab");
 	}
 
-	private void OpenTab(string url, string name)
+	internal void OpenTab(string url, string name)
 	{
 		// Create ephemeral overlay with Hidden visibility (renders but doesn't display in its own window)
 		OverlayConfiguration config = new()
@@ -684,11 +704,10 @@ internal sealed class BrowserWindow : Window, IDisposable
 		};
 
 		_tabs.Add(tab);
-		_activeTabIndex = _tabs.Count - 1;
-		_tabToSelect = tab;
+		SelectTab(tab);
 	}
 
-	private void CloseTab(int index)
+	internal void CloseTab(int index)
 	{
 		if (index < 0 || index >= _tabs.Count)
 		{
@@ -744,7 +763,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		return string.IsNullOrWhiteSpace(_config.BrowserStartPage) ? "about:blank" : _config.BrowserStartPage;
 	}
 
-	private void CloseAllTabs()
+	internal void CloseAllTabs()
 	{
 		// Close all tabs except the first one
 		for (int i = _tabs.Count - 1; i > 0; i--)
@@ -762,7 +781,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		_activeTabIndex = 0;
 	}
 
-	private void NavigateCurrentTab(string url)
+	internal void NavigateCurrentTab(string url)
 	{
 		if (_activeTabIndex < 0 || _activeTabIndex >= _tabs.Count)
 		{

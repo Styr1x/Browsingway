@@ -208,6 +208,8 @@ internal sealed class OverlayManager : IDisposable
 		overlay.UpdateVisibility(_visibilityTracker.CurrentEnvironment);
 	}
 
+	internal IReadOnlyDictionary<Guid, OverlayConfiguration> ActiveConfigs => _activeConfigs;
+
 	public int GetOverlayCount() => _overlays.Count;
 
 	public int GetEnabledCount() => _overlays.Values.Count(o => o.ComputedVisibility != BaseVisibility.Disabled);

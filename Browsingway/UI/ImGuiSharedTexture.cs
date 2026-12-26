@@ -54,6 +54,9 @@ internal sealed unsafe class ImGuiSharedTexture : IDisposable
 		_textureId = new ImTextureID((nint)_view);
 	}
 
+	internal ID3D11Texture2D* Texture => _texture;
+	internal Vector2 Size => _size;
+
 	public void Dispose()
 	{
 		_view->Release();

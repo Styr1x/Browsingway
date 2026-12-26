@@ -54,6 +54,9 @@ internal partial class OverlaySettingsTab
 
 	#region Public API
 
+	internal List<OverlayEditState> EditStates => _editStates;
+	internal Guid? SelectedOverlayGuid => _selectedOverlayGuid;
+
 	/// <summary>
 	/// Reloads a single overlay after its config was changed externally. Pending edits to other overlays are kept.
 	/// </summary>

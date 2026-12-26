@@ -1,0 +1,124 @@
+using Browsingway.Common;
+using Browsingway.DevSupport;
+using Browsingway.Services;
+using Browsingway.UI;
+using Dalamud.Bindings.ImGui;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+
+namespace Browsingway.Tests;
+
+/// <summary>
+/// Everything with ImGui or the renderer runs one after the other and shares one renderer process.
+/// </summary>
+[CollectionDefinition(Name)]
+public class UiCollection : ICollectionFixture<RendererFixture>
+{
+	public const string Name = "UI";
+}
+
+/// <summary>
+/// Test that needs the renderer.
+/// </summary>
+public sealed class RendererFactAttribute : FactAttribute
+{
+	public RendererFactAttribute()
+	{
+		if (!DevPaths.IsCefInstalled)
+		{
+			Skip = $"CEF is not installed. Start the game with Browsingway once, it gets installed to '{DevPaths.InstalledConfigDir}'.";
+		}
+	}
+}
+
+public sealed class RendererFixture : IDisposable
+{
+	private readonly DirectoryInfo _cacheDir = Directory.CreateTempSubdirectory("BrowsingwayTests");
+	private readonly ConcurrentQueue<string> _log = new();
+	private RenderProcessManager? _renderProcess;
+	private volatile int _readyCount;
+
+	public unsafe RendererFixture()
+	{
+		ImGui.CreateContext();
+		ImGuiIOPtr io = ImGui.GetIO();
+		io.Handle->IniFilename = null;
+		io.DisplaySize = new System.Numerics.Vector2(1600, 1000);
+		io.DeltaTime = 1 / 60f;
+		io.Fonts.AddFontDefault();
+		io.Fonts.Build();
+
+		Graphics = new GraphicsDevice();
+		Dalamud = new FakeDalamud((nint)Graphics.Device);
+		Dalamud.LogWritten += _log.Enqueue;
+	}
+
+	internal int RemoteDebuggingPort { get; } = TestServer.FindFreePort();
+	internal GraphicsDevice Graphics { get; }
+	internal FakeDalamud Dalamud { get; }
+	internal int ReadyCount => _readyCount;
+	internal BrowsingwayRpc Rpc => RenderProcess.Rpc!;
+
+	/// <summary>The renderer, gets started with the first access.</summary>
+	internal RenderProcessManager RenderProcess
+	{
+		get
+		{
+			if (_renderProcess == null)
+			{
+				DxHandler.Initialise(Dalamud.Services.PluginInterface);
+				DependencyManager dependencies = new(Dalamud.Services, DevPaths.PluginDir, DevPaths.InstalledConfigDir);
+				_renderProcess = new RenderProcessManager(Dalamud.Services, Environment.ProcessId, DevPaths.PluginDir, _cacheDir.FullName, dependencies, RemoteDebuggingPort);
+				_renderProcess.Rpc!.RendererReady += _ => Interlocked.Increment(ref _readyCount);
+				_renderProcess.Start();
+				WaitUntil(() => ReadyCount > 0, "the renderer is ready", 20);
+			}
+
+			return _renderProcess;
+		}
+	}
+
+	/// <summary>
+	/// Waits for a condition while keeping the renderer alive, like the plugin does it.
+	/// </summary>
+	internal void WaitUntil(Func<bool> condition, string description, int seconds = 10, Action? tick = null)
+	{
+		Stopwatch stopwatch = Stopwatch.StartNew();
+		while (!condition())
+		{
+			Assert.True(stopwatch.Elapsed.TotalSeconds < seconds,
+				$"Timeout: {description}. Last log entries:\n{string.Join("\n", _log.TakeLast(10))}");
+			_renderProcess?.EnsureRenderProcessIsAlive();
+			tick?.Invoke();
+			Thread.Sleep(5);
+		}
+	}
+
+	/// <summary>
+	/// Lets some time pass, to check that something does not happen.
+	/// </summary>
+	internal void Run(double seconds, Action? tick = null)
+	{
+		Stopwatch stopwatch = Stopwatch.StartNew();
+		WaitUntil(() => stopwatch.Elapsed.TotalSeconds >= seconds, "time passes", tick: tick);
+	}
+
+	public void Dispose()
+	{
+		_renderProcess?.Dispose();
+
+		// CEF subprocesses need a moment to release their files
+		for (int i = 0; i < 20; i++)
+		{
+			try
+			{
+				_cacheDir.Delete(true);
+				return;
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+			{
+				Thread.Sleep(100);
+			}
+		}
+	}
+}

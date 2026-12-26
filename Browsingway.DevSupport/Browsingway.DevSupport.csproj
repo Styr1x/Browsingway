@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<Import Project="DalamudRuntime.props" />
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="Browsingway.DevHost" />
+		<InternalsVisibleTo Include="Browsingway.Tests" />
+	</ItemGroup>
+
+</Project>

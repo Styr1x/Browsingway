@@ -1,0 +1,122 @@
+using Browsingway.UI.Windows;
+using Browsingway.UI.Windows.SettingsTabs;
+
+namespace Browsingway.Tests;
+
+public class SettingsTests
+{
+	private readonly Configuration _config = new()
+	{
+		Version = 1,
+		Overlays = { new OverlayConfiguration { Name = "A", Url = "https://a" }, new OverlayConfiguration { Name = "B", Url = "https://b" } }
+	};
+
+	private readonly OverlaySettingsTab _tab;
+
+	public SettingsTests()
+	{
+		_tab = new OverlaySettingsTab(_config, null!, () => false, null);
+	}
+
+	[Fact]
+	public void NothingIsDirtyAtTheStart()
+	{
+		Assert.False(_tab.IsDirty());
+		Assert.False(new GeneralSettingsTab(_config).IsDirty());
+	}
+
+	[Fact]
+	public void EditsDontTouchTheConfigBeforeSaving()
+	{
+		_tab.EditStates[0].Name = "changed";
+
+		Assert.True(_tab.IsDirty());
+		Assert.Equal("A", _config.Overlays[0].Name);
+	}
+
+	[Fact]
+	public void SavingAfterRevertUpdatesTheLiveObjects()
+	{
+		// Overlay windows hold references to these objects
+		OverlayConfiguration live = _config.Overlays[0];
+
+		_tab.EditStates[0].Name = "discarded";
+		_tab.RevertChanges();
+		Assert.False(_tab.IsDirty());
+
+		_tab.EditStates[0].Name = "saved";
+		_tab.ApplyChanges();
+
+		Assert.False(_tab.IsDirty());
+		Assert.Same(live, _config.Overlays[0]);
+		Assert.Equal("saved", live.Name);
+	}
+
+	[Fact]
+	public void DeletedOverlaysCanBeSaved()
+	{
+		_tab.EditStates.RemoveAt(1);
+		Assert.True(_tab.IsDirty());
+		Assert.Equal(2, _config.Overlays.Count);
+
+		_tab.ApplyChanges();
+
+		Assert.False(_tab.IsDirty());
+		Assert.Equal("A", Assert.Single(_config.Overlays).Name);
+	}
+
+	[Fact]
+	public void DeletedOverlaysCanBeReverted()
+	{
+		_tab.EditStates.RemoveAt(1);
+		_tab.RevertChanges();
+
+		Assert.False(_tab.IsDirty());
+		Assert.Equal(2, _tab.EditStates.Count);
+	}
+
+	[Fact]
+	public void UntouchedNewOverlaysCanBeSaved()
+	{
+		OverlayEditState added = OverlayEditState.FromConfig(new OverlayConfiguration());
+		_tab.EditStates.Add(added);
+		Assert.True(_tab.IsDirty());
+
+		_tab.ApplyChanges();
+
+		Assert.False(_tab.IsDirty());
+		Assert.Equal(added.Guid, _config.Overlays[2].Guid);
+	}
+
+	[Fact]
+	public void CommandsOnlyRefreshTheirOwnOverlay()
+	{
+		_tab.EditStates[0].Url = "https://pending-a";
+		_tab.EditStates[1].Url = "https://pending-b";
+		_config.Overlays[0].Locked = true;
+
+		_tab.RefreshEditState(_config.Overlays[0]);
+
+		Assert.True(_tab.EditStates[0].Locked);
+		Assert.Equal("https://a", _tab.EditStates[0].Url);
+		Assert.Equal("https://pending-b", _tab.EditStates[1].Url);
+	}
+
+	[Fact]
+	public void GeneralSettingsCanBeSavedAndReverted()
+	{
+		GeneralSettingsTab general = new(_config);
+
+		general._browserStartPage = "https://discarded";
+		Assert.True(general.IsDirty());
+		general.RevertChanges();
+		Assert.False(general.IsDirty());
+
+		general._browserStartPage = "https://saved";
+		Assert.Equal("about:blank", _config.BrowserStartPage);
+		general.ApplyChanges();
+
+		Assert.False(general.IsDirty());
+		Assert.Equal("https://saved", _config.BrowserStartPage);
+	}
+}
