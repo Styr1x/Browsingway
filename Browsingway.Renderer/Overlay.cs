@@ -17,7 +17,7 @@ internal class Overlay : IDisposable
 	private readonly int _framerate;
 	public readonly TextureRenderHandler RenderHandler;
 	private ChromiumWebBrowser? _browser;
-	private string _url;
+	private string _url; // last requested URL, not the live address (see Update)
 	private float _zoom;
 	private bool _muted;
 	private string _customCss;
@@ -68,7 +68,8 @@ internal class Overlay : IDisposable
 			resized = true;
 		}
 
-		// Handle URL change
+		// Handle URL change. Compare against the last requested URL, not the live address - otherwise
+		// every sync would undo redirects and in-page navigation.
 		if (state.Url != _url)
 		{
 			Navigate(state.Url);
@@ -145,11 +146,7 @@ internal class Overlay : IDisposable
 			}
 		};
 
-		_browser.AddressChanged += (_, args) =>
-		{
-			_url = args.Address;
-			AddressChanged?.Invoke(this, args.Address);
-		};
+		_browser.AddressChanged += (_, args) => AddressChanged?.Invoke(this, args.Address);
 
 		BrowserSettings browserSettings = new() {WindowlessFrameRate = _framerate};
 
@@ -192,7 +189,9 @@ internal class Overlay : IDisposable
 
 	public void Navigate(string newUrl)
 	{
-		// If navigating to the same _url, force a clean reload
+		_url = newUrl;
+
+		// If navigating to the current address, force a clean reload
 		if (_browser?.Address == newUrl)
 		{
 			_browser.Reload(true);
@@ -200,7 +199,6 @@ internal class Overlay : IDisposable
 		}
 
 		// Otherwise load regularly
-		_url = newUrl;
 		_browser?.Load(newUrl);
 	}
 

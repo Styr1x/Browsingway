@@ -52,7 +52,6 @@ internal sealed class OverlayManager : IDisposable
 		{
 			_renderProcessManager.Rpc.SetCursor += OnSetCursor;
 			_renderProcessManager.Rpc.UpdateTexture += OnUpdateTexture;
-			_renderProcessManager.Rpc.UrlChanged += OnUrlChanged;
 		}
 	}
 
@@ -394,18 +393,6 @@ internal sealed class OverlayManager : IDisposable
 			else
 			{
 				_services.PluginLog.Error("Overlay Id not found");
-			}
-		});
-	}
-
-	private void OnUrlChanged(Common.Ipc.UrlChangedMessage msg)
-	{
-		_services.Framework.RunOnFrameworkThread(() =>
-		{
-			Guid guid = new(msg.Guid.Span);
-			if (_activeConfigs.TryGetValue(guid, out var config))
-			{
-				config.Url = msg.Url;
 			}
 		});
 	}
