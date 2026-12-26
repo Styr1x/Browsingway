@@ -88,7 +88,7 @@ internal class GeneralSettingsTab
 		ImGui.Checkbox("Open links from chat", ref _openLinksFromChat);
 		if (ImGui.IsItemHovered())
 		{
-			ImGui.SetTooltip("If enabled, links posted in chat become clickable and get opened in the Browser.");
+			ImGui.SetTooltip("If enabled, new links posted in chat become clickable and get opened in the Browser.");
 		}
 
 		ImGuiHelpers.ScaledDummy(5);

@@ -30,6 +30,7 @@ public class Plugin : IDalamudPlugin
 	private DependencyWindow? _dependencyWindow;
 	private BrowserWindow? _browserWindow;
 	private OverlayCommandHandler? _commandHandler;
+	private ChatLinkHandler? _chatLinkHandler;
 	private Configuration? _config;
 	private readonly WindowSystem _windowSystem = new("Browsingway");
 
@@ -66,6 +67,7 @@ public class Plugin : IDalamudPlugin
 
 	public void Dispose()
 	{
+		_chatLinkHandler?.Dispose();
 		_visibilityTracker?.Dispose();
 		_overlayManager?.Dispose();
 		_renderProcess?.Dispose();
@@ -131,6 +133,8 @@ public class Plugin : IDalamudPlugin
 			_pluginDir);
 
 		_windowSystem.AddWindow(_browserWindow);
+
+		_chatLinkHandler = new ChatLinkHandler(_services, _config, _browserWindow.OpenUrl);
 
 		// Create command handler
 		_commandHandler = new OverlayCommandHandler(

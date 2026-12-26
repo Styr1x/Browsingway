@@ -1,8 +1,11 @@
 using Browsingway.Services;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Configuration;
+using Dalamud.Game.Chat;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.Command;
+using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Interface;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Textures;
@@ -21,6 +24,7 @@ internal sealed class FakeDalamud
 {
 	private readonly ConcurrentQueue<Action> _frameworkQueue = new();
 	private readonly Dictionary<string, CommandInfo> _commands = [];
+	private readonly Dictionary<uint, Action<uint, SeString>> _linkHandlers = [];
 	private readonly IFramework _framework;
 	private int _livingTextures;
 
@@ -73,6 +77,12 @@ internal sealed class FakeDalamud
 			ClientState = Fake.Create<IClientState>(("get_IsPvP", _ => IsInPvP)),
 			ObjectTable = Fake.Create<IObjectTable>(),
 			Chat = Fake.Create<IChatGui>(
+				("AddChatLinkHandler", a =>
+				{
+					_linkHandlers[(uint)a[0]!] = (Action<uint, SeString>)a[1]!;
+					return new DalamudLinkPayload();
+				}),
+				("RemoveChatLinkHandler", a => _linkHandlers.Remove((uint)a[0]!)),
 				("Print", a => Log("CHAT", [a[0]])),
 				("PrintError", a => Log("CHAT ERROR", [a[0]]))),
 			CommandManager = Fake.Create<ICommandManager>(
@@ -129,6 +139,51 @@ internal sealed class FakeDalamud
 
 		command.Handler(parts[0], parts.Length > 1 ? parts[1] : "");
 		return true;
+	}
+
+	/// <summary>
+	/// Lets the plugin process a chat message and returns the result.
+	/// </summary>
+	public SeString ReceiveChatMessage(SeString message)
+	{
+		SeString result = message;
+		IHandleableChatMessage chatMessage = Fake.Create<IHandleableChatMessage>(
+			("get_Message", _ => result),
+			("set_Message", a => result = (SeString)a[0]!));
+		Fake.Raise(Services.Chat, "ChatMessage", chatMessage);
+		Fake.Raise(Services.Chat, "CheckMessageHandled", chatMessage);
+
+		// The game only stores the encoded message
+		return SeString.Parse(result.Encode());
+	}
+
+	/// <summary>
+	/// Gets the parts of a message that belong to links of the plugin, the way they are passed to the link handler.
+	/// </summary>
+	public static List<SeString> GetLinks(SeString message)
+	{
+		List<SeString> links = [];
+		List<Payload>? current = null;
+		foreach (Payload payload in message.Payloads)
+		{
+			if (payload is DalamudLinkPayload) current = [];
+			current?.Add(payload);
+			if (current != null && RawPayload.LinkTerminator.Equals(payload))
+			{
+				links.Add(new SeString(current));
+				current = null;
+			}
+		}
+
+		return links;
+	}
+
+	public void ClickLink(SeString link)
+	{
+		foreach ((uint id, Action<uint, SeString> handler) in _linkHandlers.ToArray())
+		{
+			handler(id, link);
+		}
 	}
 
 	private IDalamudTextureWrap CreateRawTexture(RawImageSpecification specification, ReadOnlyMemory<byte> pixels)

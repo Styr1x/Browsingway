@@ -1,5 +1,7 @@
 using Browsingway.DevSupport;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Game.Text.SeStringHandling.Payloads;
 using System.Collections.Concurrent;
 using System.Numerics;
 
@@ -18,6 +20,8 @@ internal sealed class ControlPanel
 	private readonly FakeDalamud _dalamud;
 	private readonly ConcurrentQueue<string> _log = new();
 	private string _command = "/bw ";
+	private string _chatMessage = "Look at https://github.com/Styr1x/Browsingway!";
+	private SeString? _lastChatMessage;
 
 	public ControlPanel(FakeDalamud dalamud)
 	{
@@ -42,6 +46,8 @@ internal sealed class ControlPanel
 			DrawGameState();
 			ImGui.Separator();
 			DrawActions();
+			ImGui.Separator();
+			DrawChat();
 			ImGui.Separator();
 			DrawLog();
 		}
@@ -83,6 +89,26 @@ internal sealed class ControlPanel
 
 		ImGui.SetNextItemWidth(-1);
 		if (ImGui.InputText("##Command", ref _command, 500, ImGuiInputTextFlags.EnterReturnsTrue)) Run(_command);
+	}
+
+	private void DrawChat()
+	{
+		ImGui.SetNextItemWidth(-1);
+		if (ImGui.InputTextWithHint("##Chat", "Chat message", ref _chatMessage, 500, ImGuiInputTextFlags.EnterReturnsTrue))
+		{
+			_lastChatMessage = _dalamud.ReceiveChatMessage(new SeString(new TextPayload(_chatMessage)));
+		}
+
+		if (_lastChatMessage == null)
+		{
+			ImGui.TextDisabled("Press enter to send, links are listed here");
+			return;
+		}
+
+		foreach ((int index, SeString link) in FakeDalamud.GetLinks(_lastChatMessage).Index())
+		{
+			if (ImGui.SmallButton($"{link.TextValue}##{index}")) _dalamud.ClickLink(link);
+		}
 	}
 
 	private void Run(string command)

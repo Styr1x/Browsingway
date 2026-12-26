@@ -45,6 +45,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 	private bool _mouseInContent;
 	private MouseButton _pressedButtons; // buttons that were pressed inside the content
 	private int _lastDrawFrame;
+	private bool _expandRequested;
 	private bool _urlBarFocused;
 	private int _urlBarFocusFrames;
 	private Vector2 _contentPos = Vector2.Zero;
@@ -94,6 +95,36 @@ internal sealed class BrowserWindow : Window, IDisposable
 	internal bool IsMouseInContent => _mouseInContent;
 
 	public void Open() => IsOpen = true;
+
+	/// <summary>
+	/// Opens an address and brings the window to the front.
+	/// </summary>
+	public void OpenUrl(string url)
+	{
+		Open();
+		BringToFront();
+		_expandRequested = true;
+
+		BrowserTab? unusedTab = _tabs.Find(IsUnused);
+		if (unusedTab != null)
+		{
+			SelectTab(unusedTab);
+			NavigateCurrentTab(url);
+		}
+		else
+		{
+			OpenTab(url, GetDomainFromUrl(url));
+		}
+	}
+
+	public override void PreDraw()
+	{
+		if (_expandRequested)
+		{
+			ImGui.SetNextWindowCollapsed(false, ImGuiCond.Always);
+			_expandRequested = false;
+		}
+	}
 
 	public void Dispose()
 	{
@@ -660,18 +691,18 @@ internal sealed class BrowserWindow : Window, IDisposable
 
 	internal void AddTab()
 	{
-		string startPage = GetStartPage();
-
 		// Check if a "New Tab" already exists - if so, just switch to it
-		int existingNewTabIndex = _tabs.FindIndex(t => t.Url == startPage && t.Name == "New Tab");
-		if (existingNewTabIndex >= 0)
+		BrowserTab? unusedTab = _tabs.Find(IsUnused);
+		if (unusedTab != null)
 		{
-			SelectTab(_tabs[existingNewTabIndex]);
+			SelectTab(unusedTab);
 			return;
 		}
 
-		OpenTab(startPage, "New Tab");
+		OpenTab(GetStartPage(), "New Tab");
 	}
+
+	private bool IsUnused(BrowserTab tab) => tab.Url == GetStartPage() && tab.Name == "New Tab";
 
 	internal void OpenTab(string url, string name)
 	{

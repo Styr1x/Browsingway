@@ -126,6 +126,33 @@ public sealed unsafe partial class BrowserWindowTests : UiTest
 	}
 
 	[RendererFact]
+	public void OpenUrlReusesAnUnusedTab()
+	{
+		Server.Page("/first", "<title>first</title>").Page("/second", "<title>second</title>");
+		WaitUntil(() => _window.Tabs.Count == 1 && _window.ActiveTab.Texture != null, "the blank page is open");
+
+		_window.OpenUrl(Server.Url("/first"));
+		WaitUntil(() => _window.ActiveTab.Name == "first", "the first page is open");
+		Assert.Single(_window.Tabs);
+
+		_window.OpenUrl(Server.Url("/second"));
+		WaitUntil(() => _window.ActiveTab.Name == "second", "the second page is open");
+		Assert.Equal(["first", "second"], _window.Tabs.Select(t => t.Name));
+		Assert.True(_window.IsOpen);
+	}
+
+	[RendererFact]
+	public void OpenUrlWorksBeforeTheWindowWasEverOpen()
+	{
+		Server.Page("/first", "<title>first</title>");
+
+		_window.OpenUrl(Server.Url("/first"));
+		WaitUntil(() => _window.ActiveTab.Name == "first", "the page is open");
+
+		Assert.Single(_window.Tabs);
+	}
+
+	[RendererFact]
 	public void ResetTabsLoseTitleAndFavicon()
 	{
 		Server.File("/icon.png", "image/png", TestImages.Png).Page("/icon", "<link rel='icon' href='/icon.png'><title>icon</title>");
