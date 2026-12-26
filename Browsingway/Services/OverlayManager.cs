@@ -18,6 +18,8 @@ internal sealed class OverlayManager : IDisposable
 	private readonly Dictionary<Guid, OverlayWindow> _overlays = [];
 	private readonly Dictionary<Guid, OverlayConfiguration> _activeConfigs = [];
 	private readonly HashSet<Guid> _ephemeralOverlays = [];
+	private readonly HashSet<Guid> _browserTabs = [];
+	private readonly HashSet<Guid> _pausedTabs = [];
 	private readonly ServiceContainer _services;
 	private readonly RenderProcessManager _renderProcessManager;
 	private readonly string _pluginDir;
@@ -68,6 +70,8 @@ internal sealed class OverlayManager : IDisposable
 		_overlays.Clear();
 		_activeConfigs.Clear();
 		_ephemeralOverlays.Clear();
+		_browserTabs.Clear();
+		_pausedTabs.Clear();
 	}
 
 	#region Sync to Renderer
@@ -132,7 +136,9 @@ internal sealed class OverlayManager : IDisposable
 				Zoom = config.Zoom,
 				Muted = config.Muted,
 				CustomCss = config.CustomCss ?? "",
-				CustomJs = config.CustomJs ?? ""
+				CustomJs = config.CustomJs ?? "",
+				IsBrowserTab = _browserTabs.Contains(guid),
+				Paused = _pausedTabs.Contains(guid)
 			});
 		}
 
@@ -317,6 +323,42 @@ internal sealed class OverlayManager : IDisposable
 			RemoveOverlay(guid);
 			_ephemeralOverlays.Remove(guid);
 		}
+	}
+
+	/// <summary>
+	/// Adds an ephemeral overlay that is displayed as a tab of the browser window.
+	/// </summary>
+	public Guid AddBrowserTab(OverlayConfiguration config)
+	{
+		Guid guid = AddEphemeralOverlay(config);
+		_browserTabs.Add(guid);
+		return guid;
+	}
+
+	public void RemoveBrowserTab(Guid guid)
+	{
+		_browserTabs.Remove(guid);
+		_pausedTabs.Remove(guid);
+		RemoveEphemeralOverlay(guid);
+	}
+
+	/// <summary>
+	/// Sets the activity state of a browser tab. Paused tabs keep running but are not painted.
+	/// </summary>
+	public void SetBrowserTabState(Guid guid, bool paused, bool muted)
+	{
+		if (!_browserTabs.Contains(guid) || !_activeConfigs.TryGetValue(guid, out var config))
+			return;
+
+		bool changed = paused ? _pausedTabs.Add(guid) : _pausedTabs.Remove(guid);
+		if (config.Muted != muted)
+		{
+			config.Muted = muted;
+			changed = true;
+		}
+
+		if (changed)
+			RequestSync();
 	}
 
 	public bool IsEphemeral(Guid guid) => _ephemeralOverlays.Contains(guid);

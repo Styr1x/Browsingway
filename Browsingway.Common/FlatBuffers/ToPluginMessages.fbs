@@ -24,3 +24,9 @@ table UrlChangedMessage (fs_serializer) {
     Title: string;
     FaviconUrl: string;
 }
+
+// A browser tab wants to open a link in a new tab
+table OpenTabMessage (fs_serializer) {
+    Guid: [ubyte] (required);
+    Url: string (required);
+}

@@ -16,6 +16,10 @@ table OverlayState (fs_serializer) {
     Muted: bool;
     CustomCss: string (required);
     CustomJs: string (required);
+    // Tab of the browser window: opaque background, links to new windows are reported via OpenTab
+    IsBrowserTab: bool;
+    // Page keeps running but is not painted
+    Paused: bool;
 }
 
 // Sync all overlay states at once (declarative)

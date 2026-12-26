@@ -1,5 +1,8 @@
 using Browsingway.Common.Ipc;
 using Dalamud.Bindings.ImGui;
+using TerraFX.Interop.Windows;
+using Cursor = Browsingway.Common.Ipc.Cursor;
+using Win32 = TerraFX.Interop.Windows.Windows;
 
 namespace Browsingway.UI;
 
@@ -19,6 +22,20 @@ internal static class BrowserInputHelper
 		if (buttons[2]) result |= MouseButton.Tertiary;
 		if (buttons[3]) result |= MouseButton.Fourth;
 		if (buttons[4]) result |= MouseButton.Fifth;
+		return result;
+	}
+
+	/// <summary>
+	/// Gets the currently held modifier keys.
+	/// ImGui can't be used for that: Dalamud tracks modifiers via key messages, which it doesn't get to see
+	/// while we capture the keyboard for a page.
+	/// </summary>
+	public static InputModifier GetModifiers()
+	{
+		InputModifier result = InputModifier.None;
+		if (Win32.GetKeyState(VK.VK_SHIFT) < 0) result |= InputModifier.Shift;
+		if (Win32.GetKeyState(VK.VK_CONTROL) < 0) result |= InputModifier.Control;
+		if (Win32.GetKeyState(VK.VK_MENU) < 0) result |= InputModifier.Alt;
 		return result;
 	}
 

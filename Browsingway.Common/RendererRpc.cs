@@ -39,6 +39,11 @@ public class RendererRpc(string name) : IpcBase(name)
 		await SendCall(new RpcCall() { UrlChanged = new UrlChangedMessage() { Guid = id.ToByteArray(), Url = url, Title = title, FaviconUrl = faviconUrl } });
 	}
 
+	public async Task OpenTab(Guid id, string url)
+	{
+		await SendCall(new RpcCall() { OpenTab = new OpenTabMessage() { Guid = id.ToByteArray(), Url = url } });
+	}
+
 	protected override void HandleCall(RpcCall call)
 	{
 		switch (call)

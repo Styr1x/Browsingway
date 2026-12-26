@@ -121,11 +121,7 @@ internal static class Program
 					else
 					{
 						// Update existing overlay
-						bool resized = existing.Update(state);
-						if (resized)
-						{
-							_ = _rpc.UpdateTexture(guid, existing.RenderHandler.SharedTextureHandle);
-						}
+						existing.Update(state);
 					}
 				}
 				else
@@ -152,9 +148,13 @@ internal static class Program
 		Size size = new(state.Width, state.Height);
 		var renderHandler = new TextureRenderHandler(size);
 
-		Overlay overlay = new(state.Id, state.Url, state.Zoom, state.Muted, state.Framerate, state.CustomCss, state.CustomJs, renderHandler);
-		overlay.Initialise();
-		_overlays.Add(guid, overlay);
+		Overlay overlay = new(state.Id, state.Url, state.Zoom, state.Muted, state.Framerate, state.CustomCss, state.CustomJs,
+			state.IsBrowserTab, state.Paused, renderHandler);
+
+		renderHandler.TextureReady += (_, handle) =>
+		{
+			_ = _rpc.UpdateTexture(guid, handle);
+		};
 
 		renderHandler.CursorChanged += (_, cursor) =>
 		{
@@ -187,7 +187,13 @@ internal static class Program
 			_ = _rpc.UrlChanged(guid, currentUrl, currentTitle, currentFaviconUrl);
 		};
 
-		_ = _rpc.UpdateTexture(guid, renderHandler.SharedTextureHandle);
+		overlay.OpenTabRequested += (_, url) =>
+		{
+			_ = _rpc.OpenTab(guid, url);
+		};
+
+		overlay.Initialise();
+		_overlays.Add(guid, overlay);
 	}
 
 	#endregion

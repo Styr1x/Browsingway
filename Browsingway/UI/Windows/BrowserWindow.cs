@@ -31,6 +31,8 @@ internal sealed class BrowserTab
 
 internal sealed class BrowserWindow : Window, IDisposable
 {
+	private const int MaxUrlLength = 2048;
+
 	private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromSeconds(5) };
 
 	private readonly ServiceContainer _services;
@@ -41,12 +43,13 @@ internal sealed class BrowserWindow : Window, IDisposable
 
 	private readonly List<BrowserTab> _tabs = [];
 	private int _activeTabIndex = -1;
-	private bool _forceSelectTab;
+	private BrowserTab? _tabToSelect; // selected programmatically, ImGui follows with the next frame
 	private bool _windowFocused;
 	private bool _mouseInContent;
+	private MouseButton _pressedButtons; // buttons that were pressed inside the content
+	private int _lastDrawFrame;
 	private bool _urlBarFocused;
 	private int _urlBarFocusFrames;
-	private Vector2 _contentSize = Vector2.Zero;
 	private Vector2 _contentPos = Vector2.Zero;
 
 	public BrowserWindow(
@@ -80,6 +83,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 			_renderProcessManager.Rpc.UpdateTexture += OnUpdateTexture;
 			_renderProcessManager.Rpc.SetCursor += OnSetCursor;
 			_renderProcessManager.Rpc.UrlChanged += OnUrlChanged;
+			_renderProcessManager.Rpc.OpenTab += OnOpenTab;
 		}
 
 		// Register as main UI window
@@ -99,15 +103,28 @@ internal sealed class BrowserWindow : Window, IDisposable
 			_renderProcessManager.Rpc.UpdateTexture -= OnUpdateTexture;
 			_renderProcessManager.Rpc.SetCursor -= OnSetCursor;
 			_renderProcessManager.Rpc.UrlChanged -= OnUrlChanged;
+			_renderProcessManager.Rpc.OpenTab -= OnOpenTab;
 		}
 
-		// Close all tabs and clean up
-		CloseAllTabs();
+		foreach (BrowserTab tab in _tabs)
+		{
+			RemoveTab(tab);
+		}
+		_tabs.Clear();
+	}
+
+	public override void OnClose()
+	{
+		// Tabs stay open, but nobody wants to pay for or listen to a closed browser
+		foreach (BrowserTab tab in _tabs)
+		{
+			_overlayManager.SetBrowserTabState(tab.OverlayGuid, paused: true, muted: true);
+		}
 	}
 
 	public override void Draw()
 	{
-		float toolbarHeight = ImGui.GetFrameHeightWithSpacing() * 2 + ImGui.GetStyle().ItemSpacing.Y;
+		_lastDrawFrame = ImGui.GetFrameCount();
 
 		// Top area: Icon menu + Tab bar
 		DrawTabBar();
@@ -116,12 +133,18 @@ internal sealed class BrowserWindow : Window, IDisposable
 		DrawNavigationBar();
 
 		// Content area
-		DrawContentArea(toolbarHeight);
+		DrawContentArea();
+
+		// Only paint the visible tab. Background tabs may keep playing audio, like in every other browser.
+		for (int i = 0; i < _tabs.Count; i++)
+		{
+			_overlayManager.SetBrowserTabState(_tabs[i].OverlayGuid, paused: i != _activeTabIndex, muted: false);
+		}
 	}
 
 	private void DrawTabBar()
 	{
-		float iconSize = ImGui.GetFrameHeight() * 1.25f * ImGuiHelpers.GlobalScale;
+		float iconSize = ImGui.GetFrameHeight() * 1.25f;
 
 		// Icon button with dropdown
 		if (_logoTexture != null)
@@ -181,14 +204,19 @@ internal sealed class BrowserWindow : Window, IDisposable
 					// p_open parameter adds the close button inside the tab
 					bool tabOpen = true;
 					ImGuiTabItemFlags flags = ImGuiTabItemFlags.None;
-					if (i == _activeTabIndex && _forceSelectTab)
+					if (tab == _tabToSelect)
 					{
 						flags |= ImGuiTabItemFlags.SetSelected;
 					}
 
-					if (ImGui.BeginTabItem($"{displayLabel}##Tab{i}", ref tabOpen, flags))
+					// ### keeps the ID independent of the title, changed IDs would count as new tabs and steal the selection
+					if (ImGui.BeginTabItem($"{displayLabel}###{tab.OverlayGuid}", ref tabOpen, flags))
 					{
-						_activeTabIndex = i;
+						// ImGui still reports the previous tab until it has processed SetSelected
+						if (_tabToSelect == null || _tabToSelect == tab)
+						{
+							_activeTabIndex = i;
+						}
 						ImGui.EndTabItem();
 					}
 
@@ -201,16 +229,15 @@ internal sealed class BrowserWindow : Window, IDisposable
 						float faviconY = tabMin.Y + (tabHeight - faviconSize) / 2f;
 						float faviconX = tabMin.X + ImGui.GetStyle().FramePadding.X;
 
-						ImGui.GetWindowDrawList().AddImage(
+						// Tabs can be partially scrolled out of the tab bar
+						ImGuiTabBarPtr tabBar = ImGui.GetCurrentContext().CurrentTabBar;
+						ImDrawListPtr drawList = ImGui.GetWindowDrawList();
+						drawList.PushClipRect(new Vector2(tabBar.ScrollingRectMinX, tabMin.Y), new Vector2(tabBar.ScrollingRectMaxX, tabMax.Y), true);
+						drawList.AddImage(
 							tab.FaviconTexture.Handle,
 							new Vector2(faviconX, faviconY),
 							new Vector2(faviconX + faviconSize, faviconY + faviconSize));
-					}
-
-					// Check if tab was clicked (even if not the content tab)
-					if (ImGui.IsItemClicked())
-					{
-						_activeTabIndex = i;
+						drawList.PopClipRect();
 					}
 
 					// Tab tooltip
@@ -226,8 +253,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 					}
 				}
 
-				// Reset force select flag after processing tabs
-				_forceSelectTab = false;
+				_tabToSelect = null;
 
 				// Add tab button as a special tab item
 				if (ImGui.TabItemButton("+", ImGuiTabItemFlags.Trailing | ImGuiTabItemFlags.NoTooltip))
@@ -292,7 +318,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		// Reload button
 		if (ImGuiComponents.IconButton(FontAwesomeIcon.Redo))
 		{
-			_overlayManager.Reload(activeTab.OverlayGuid);
+			_overlayManager.Reload(activeTab.OverlayGuid, BrowserInputHelper.GetModifiers().HasFlag(InputModifier.Control));
 		}
 		if (ImGui.IsItemHovered())
 		{
@@ -315,7 +341,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 			}
 
 			// Editing mode - regular input
-			if (ImGui.InputText("##UrlInput", ref activeTab.UrlInput, 2048, ImGuiInputTextFlags.EnterReturnsTrue))
+			if (ImGui.InputText("##UrlInput", ref activeTab.UrlInput, MaxUrlLength, ImGuiInputTextFlags.EnterReturnsTrue))
 			{
 				NavigateCurrentTab(activeTab.UrlInput);
 				_urlBarFocused = false;
@@ -352,7 +378,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 			hovered ? bgHoverColor : bgColor, ImGui.GetStyle().FrameRounding);
 
 		// Parse URL to find domain parts
-		string url = tab.Url;
+		string url = tab.Url.Length > MaxUrlLength ? tab.Url[..MaxUrlLength] : tab.Url;
 		string scheme = "";
 		string subdomain = "";
 		string mainDomain = "";
@@ -411,6 +437,8 @@ internal sealed class BrowserWindow : Window, IDisposable
 		uint greyColor = ImGui.GetColorU32(new Vector4(0.5f, 0.5f, 0.5f, 1.0f));
 		uint domainColor = ImGui.GetColorU32(ImGuiCol.Text);
 
+		drawList.PushClipRect(new Vector2(textX, pos.Y), new Vector2(pos.X + width - padding.X, pos.Y + height), true);
+
 		// Draw scheme (grey)
 		if (!string.IsNullOrEmpty(scheme))
 		{
@@ -432,26 +460,13 @@ internal sealed class BrowserWindow : Window, IDisposable
 			textX += ImGui.CalcTextSize(mainDomain).X;
 		}
 
-		// Draw path (grey) - clip if too long
+		// Draw path (grey)
 		if (!string.IsNullOrEmpty(path))
 		{
-			float availableWidth = pos.X + width - padding.X - textX;
-			if (availableWidth > 20)
-			{
-				string displayPath = path;
-				Vector2 pathSize = ImGui.CalcTextSize(path);
-				if (pathSize.X > availableWidth)
-				{
-					// Truncate with ellipsis
-					while (displayPath.Length > 3 && ImGui.CalcTextSize(displayPath + "...").X > availableWidth)
-					{
-						displayPath = displayPath[..^1];
-					}
-					displayPath += "...";
-				}
-				drawList.AddText(new Vector2(textX, textY), greyColor, displayPath);
-			}
+			drawList.AddText(new Vector2(textX, textY), greyColor, path);
 		}
+
+		drawList.PopClipRect();
 
 		// Invisible button for click detection
 		ImGui.SetCursorScreenPos(pos);
@@ -463,11 +478,10 @@ internal sealed class BrowserWindow : Window, IDisposable
 		}
 	}
 
-	private void DrawContentArea(float toolbarHeight)
+	private void DrawContentArea()
 	{
 		Vector2 contentRegion = ImGui.GetContentRegionAvail();
 		_contentPos = ImGui.GetCursorScreenPos();
-		_contentSize = contentRegion;
 
 		// Tab is guaranteed to exist due to DrawNavigationBar ensuring at least one tab
 		BrowserTab activeTab = _tabs[_activeTabIndex];
@@ -478,7 +492,8 @@ internal sealed class BrowserWindow : Window, IDisposable
 		// Content child without padding so texture fills exactly
 		using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, Vector2.Zero))
 		{
-			ImGui.BeginChild("BrowserContent", contentRegion, true, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+			// NoMove: dragging inside of the page must not move the whole window
+			ImGui.BeginChild("BrowserContent", contentRegion, true, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoMove);
 
 			// Update content position after entering child (for mouse input)
 			_contentPos = ImGui.GetCursorScreenPos();
@@ -521,8 +536,11 @@ internal sealed class BrowserWindow : Window, IDisposable
 		// Check if mouse is in content area
 		bool hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
 
+		// Buttons pressed inside of the page stay captured until they are released, wherever that happens
+		MouseButton up = _pressedButtons & ~BrowserInputHelper.EncodeMouseButtons(io.MouseDown);
+
 		// Mouse leave detection
-		if (!hovered)
+		if (!hovered && _pressedButtons == MouseButton.None)
 		{
 			if (_mouseInContent)
 			{
@@ -541,11 +559,11 @@ internal sealed class BrowserWindow : Window, IDisposable
 		_mouseInContent = true;
 
 		// Encode mouse buttons
-		MouseButton down = BrowserInputHelper.EncodeMouseButtons(io.MouseClicked);
-		MouseButton double_ = BrowserInputHelper.EncodeMouseButtons(io.MouseDoubleClicked);
-		MouseButton up = BrowserInputHelper.EncodeMouseButtons(io.MouseReleased);
-		float wheelX = io.MouseWheelH;
-		float wheelY = io.MouseWheel;
+		MouseButton down = hovered ? BrowserInputHelper.EncodeMouseButtons(io.MouseClicked) : MouseButton.None;
+		MouseButton double_ = hovered ? BrowserInputHelper.EncodeMouseButtons(io.MouseDoubleClicked) : MouseButton.None;
+		float wheelX = hovered ? io.MouseWheelH : 0;
+		float wheelY = hovered ? io.MouseWheel : 0;
+		_pressedButtons = (_pressedButtons & ~up) | down;
 
 		// Handle focus on click
 		if (down.HasFlag(MouseButton.Primary) || down.HasFlag(MouseButton.Secondary) || down.HasFlag(MouseButton.Tertiary))
@@ -559,11 +577,6 @@ internal sealed class BrowserWindow : Window, IDisposable
 			return;
 		}
 
-		InputModifier modifier = InputModifier.None;
-		if (io.KeyShift) modifier |= InputModifier.Shift;
-		if (io.KeyCtrl) modifier |= InputModifier.Control;
-		if (io.KeyAlt) modifier |= InputModifier.Alt;
-
 		_renderProcessManager.Rpc?.MouseButton(new MouseButtonMessage
 		{
 			Guid = tab.OverlayGuid.ToByteArray(),
@@ -574,7 +587,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 			Up = up,
 			WheelX = wheelX,
 			WheelY = wheelY,
-			Modifier = modifier
+			Modifier = BrowserInputHelper.GetModifiers()
 		}).FireAndForget(_services.PluginLog);
 	}
 
@@ -583,6 +596,14 @@ internal sealed class BrowserWindow : Window, IDisposable
 		// Only handle keyboard if we're focused and have an active tab
 		if (!_windowFocused || _activeTabIndex < 0 || _activeTabIndex >= _tabs.Count)
 		{
+			return WndProcResult.NotHandled;
+		}
+
+		// Window is not drawn anymore (closed, collapsed, UI hidden): give the keyboard back to the game
+		if (ImGui.GetFrameCount() - _lastDrawFrame > 1)
+		{
+			_windowFocused = false;
+			_mouseInContent = false;
 			return WndProcResult.NotHandled;
 		}
 
@@ -618,26 +639,28 @@ internal sealed class BrowserWindow : Window, IDisposable
 
 	private void AddTab()
 	{
-		string startPage = _config.BrowserStartPage;
-		if (string.IsNullOrWhiteSpace(startPage))
-		{
-			startPage = "about:blank";
-		}
+		string startPage = GetStartPage();
 
 		// Check if a "New Tab" already exists - if so, just switch to it
 		int existingNewTabIndex = _tabs.FindIndex(t => t.Url == startPage && t.Name == "New Tab");
 		if (existingNewTabIndex >= 0)
 		{
 			_activeTabIndex = existingNewTabIndex;
+			_tabToSelect = _tabs[existingNewTabIndex];
 			return;
 		}
 
+		OpenTab(startPage, "New Tab");
+	}
+
+	private void OpenTab(string url, string name)
+	{
 		// Create ephemeral overlay with Hidden visibility (renders but doesn't display in its own window)
 		OverlayConfiguration config = new()
 		{
 			Guid = Guid.NewGuid(),
 			Name = "Browser Tab",
-			Url = startPage,
+			Url = url,
 			Zoom = 100f,
 			Opacity = 100f,
 			Framerate = 60,
@@ -650,22 +673,19 @@ internal sealed class BrowserWindow : Window, IDisposable
 			CustomJs = ""
 		};
 
-		Guid guid = _overlayManager.AddEphemeralOverlay(config);
+		Guid guid = _overlayManager.AddBrowserTab(config);
 
 		BrowserTab tab = new()
 		{
 			OverlayGuid = guid,
-			Name = "New Tab",
-			Url = startPage,
-			UrlInput = startPage
+			Name = name,
+			Url = url,
+			UrlInput = url
 		};
 
 		_tabs.Add(tab);
 		_activeTabIndex = _tabs.Count - 1;
-		_forceSelectTab = true;
-
-		// Trigger sync to create the overlay in the renderer
-		_overlayManager.SyncNow();
+		_tabToSelect = tab;
 	}
 
 	private void CloseTab(int index)
@@ -678,38 +698,50 @@ internal sealed class BrowserWindow : Window, IDisposable
 		// Don't close the last tab - instead reset it to "New Tab"
 		if (_tabs.Count == 1)
 		{
-			string startPage = _config.BrowserStartPage;
-			if (string.IsNullOrWhiteSpace(startPage))
-			{
-				startPage = "about:blank";
-			}
-
-			BrowserTab lastTab = _tabs[0];
-			// Navigate to start page and reset name
-			lastTab.Name = "New Tab";
-			lastTab.Url = startPage;
-			lastTab.UrlInput = startPage;
-			_overlayManager.NavigateOverlay(lastTab.OverlayGuid, startPage);
+			ResetTab(_tabs[0]);
 			return;
 		}
 
-		BrowserTab tab = _tabs[index];
-
-		// Remove ephemeral overlay
-		_overlayManager.RemoveEphemeralOverlay(tab.OverlayGuid);
-
-		// Dispose textures
-		tab.Texture?.Dispose();
-		tab.FaviconTexture?.Dispose();
-
-		// Remove from list
+		RemoveTab(_tabs[index]);
 		_tabs.RemoveAt(index);
 
 		// Adjust active index
-		if (_activeTabIndex >= _tabs.Count)
+		if (index < _activeTabIndex || _activeTabIndex >= _tabs.Count)
 		{
-			_activeTabIndex = _tabs.Count - 1;
+			_activeTabIndex--;
 		}
+	}
+
+	private void RemoveTab(BrowserTab tab)
+	{
+		_overlayManager.RemoveBrowserTab(tab.OverlayGuid);
+		tab.Texture?.Dispose();
+		ClearFavicon(tab);
+	}
+
+	/// <summary>
+	/// Turns a tab back into a fresh "New Tab".
+	/// </summary>
+	private void ResetTab(BrowserTab tab)
+	{
+		string startPage = GetStartPage();
+		tab.Name = "New Tab";
+		tab.Url = startPage;
+		tab.UrlInput = startPage;
+		ClearFavicon(tab);
+		_overlayManager.NavigateOverlay(tab.OverlayGuid, startPage);
+	}
+
+	private static void ClearFavicon(BrowserTab tab)
+	{
+		tab.FaviconTexture?.Dispose();
+		tab.FaviconTexture = null;
+		tab.FaviconUrl = null; // also discards a pending download
+	}
+
+	private string GetStartPage()
+	{
+		return string.IsNullOrWhiteSpace(_config.BrowserStartPage) ? "about:blank" : _config.BrowserStartPage;
 	}
 
 	private void CloseAllTabs()
@@ -717,27 +749,14 @@ internal sealed class BrowserWindow : Window, IDisposable
 		// Close all tabs except the first one
 		for (int i = _tabs.Count - 1; i > 0; i--)
 		{
-			BrowserTab tab = _tabs[i];
-			_overlayManager.RemoveEphemeralOverlay(tab.OverlayGuid);
-			tab.Texture?.Dispose();
-			tab.FaviconTexture?.Dispose();
+			RemoveTab(_tabs[i]);
 			_tabs.RemoveAt(i);
 		}
 
 		// Reset the first tab to "New Tab"
 		if (_tabs.Count > 0)
 		{
-			string startPage = _config.BrowserStartPage;
-			if (string.IsNullOrWhiteSpace(startPage))
-			{
-				startPage = "about:blank";
-			}
-
-			BrowserTab firstTab = _tabs[0];
-			firstTab.Name = "New Tab";
-			firstTab.Url = startPage;
-			firstTab.UrlInput = startPage;
-			_overlayManager.NavigateOverlay(firstTab.OverlayGuid, startPage);
+			ResetTab(_tabs[0]);
 		}
 
 		_activeTabIndex = 0;
@@ -823,9 +842,18 @@ internal sealed class BrowserWindow : Window, IDisposable
 			BrowserTab? tab = _tabs.FirstOrDefault(t => t.OverlayGuid == guid);
 			if (tab == null) return;
 
-			// Ignore empty URLs or about:blank to preserve "New Tab" name
-			if (string.IsNullOrEmpty(msg.Url) || msg.Url == "about:blank")
+			if (string.IsNullOrEmpty(msg.Url))
 			{
+				return;
+			}
+
+			// Blank pages have no title or favicon, e.g. when going back to the start
+			if (msg.Url == "about:blank")
+			{
+				tab.Name = "New Tab";
+				tab.Url = msg.Url;
+				tab.UrlInput = msg.Url;
+				ClearFavicon(tab);
 				return;
 			}
 
@@ -836,9 +864,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 			// Clear favicon when navigating to a new URL
 			if (isNewUrl)
 			{
-				tab.FaviconTexture?.Dispose();
-				tab.FaviconTexture = null;
-				tab.FaviconUrl = null;
+				ClearFavicon(tab);
 			}
 
 			// Use page title if available, otherwise fall back to domain only if URL changed
@@ -857,6 +883,18 @@ internal sealed class BrowserWindow : Window, IDisposable
 			{
 				tab.FaviconUrl = msg.FaviconUrl;
 				LoadFaviconAsync(tab, msg.FaviconUrl);
+			}
+		});
+	}
+
+	private void OnOpenTab(OpenTabMessage msg)
+	{
+		_services.Framework.RunOnFrameworkThread(() =>
+		{
+			Guid guid = new(msg.Guid.Span);
+			if (_tabs.Exists(t => t.OverlayGuid == guid))
+			{
+				OpenTab(msg.Url, GetDomainFromUrl(msg.Url));
 			}
 		});
 	}

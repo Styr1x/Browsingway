@@ -37,6 +37,9 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 	private ID3D11Texture2D* _sharedTexture;
 
 	private IntPtr _sharedTextureHandle = IntPtr.Zero;
+
+	// Set until the current shared texture got its first full paint
+	private bool _textureReadyPending = true;
 	private ID3D11Texture2D* _viewTexture;
 
 	public TextureRenderHandler(Size size)
@@ -79,6 +82,11 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 
 	public event EventHandler<Cursor>? CursorChanged;
 
+	/// <summary>
+	/// Raised once a new shared texture has been painted. It is blank before that.
+	/// </summary>
+	public event EventHandler<IntPtr>? TextureReady;
+
 	public void Dispose()
 	{
 		_sharedTexture->Release();
@@ -117,6 +125,8 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 
 	public void OnPaint(PaintElementType type, Rect dirtyRect, IntPtr buffer, int width, int height)
 	{
+		IntPtr readyHandle = IntPtr.Zero;
+
 		lock (_renderLock)
 		{
 			ID3D11Texture2D* targetTexture = type switch
@@ -218,7 +228,31 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 			{
 				((ID3D11Texture2D*)texPtr)->Release();
 			}
+
+			if (_textureReadyPending && type == PaintElementType.View && CoversSharedTexture(width, height))
+			{
+				_textureReadyPending = false;
+				readyHandle = SharedTextureHandle;
+			}
 		}
+
+		if (readyHandle != IntPtr.Zero)
+		{
+			TextureReady?.Invoke(this, readyHandle);
+		}
+	}
+
+	/// <summary>
+	/// Checks if a paint has the size of the current shared texture. Paints which were already on their way
+	/// during a resize still have the old size.
+	/// </summary>
+	private bool CoversSharedTexture(int width, int height)
+	{
+		// DPI scaling rounds the view up to full logical pixels, so paints can be slightly larger than the texture
+		int tolerance = (int)Math.Ceiling(DpiScaling.GetDeviceScale());
+		Size size = Size;
+		return width >= size.Width - 1 && width <= size.Width + tolerance
+			&& height >= size.Height - 1 && height <= size.Height + tolerance;
 	}
 
 	public void OnPopupShow(bool show)
@@ -305,6 +339,7 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 			// Need to clear the cached handle value
 			// TODO: Maybe I should just avoid the lazy cache and do it eagerly on _sharedTexture build.
 			_sharedTextureHandle = IntPtr.Zero;
+			_textureReadyPending = true;
 		}
 	}
 

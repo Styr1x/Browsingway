@@ -13,6 +13,7 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 	public event Action<RendererReadyMessage>? RendererReady;
 	public event Action<UpdateTextureMessage>? UpdateTexture;
 	public event Action<UrlChangedMessage>? UrlChanged;
+	public event Action<OpenTabMessage>? OpenTab;
 
 	// Declarative state sync - sends all overlay states to renderer
 	public async Task SyncOverlays(IReadOnlyList<OverlayState> overlays)
@@ -71,6 +72,9 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 				break;
 			case { UrlChanged: not null }:
 				UrlChanged?.Invoke(call.UrlChanged);
+				break;
+			case { OpenTab: not null }:
+				OpenTab?.Invoke(call.OpenTab);
 				break;
 		}
 	}

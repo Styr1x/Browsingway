@@ -22,13 +22,16 @@ internal class Overlay : IDisposable
 	private bool _muted;
 	private string _customCss;
 	private string _customJs;
+	private readonly bool _isBrowserTab;
+	private bool _paused;
 
 	public event EventHandler<string>? AddressChanged;
 	public event EventHandler<string>? TitleChanged;
 	public event EventHandler<string>? FaviconUrlChanged;
+	public event EventHandler<string>? OpenTabRequested;
 
 	public Overlay(string id, string url, float zoom, bool muted, int framerate, string customCss, string customJs,
-		TextureRenderHandler renderHandler)
+		bool isBrowserTab, bool paused, TextureRenderHandler renderHandler)
 	{
 		_id = id;
 		_url = url;
@@ -37,6 +40,8 @@ internal class Overlay : IDisposable
 		_muted = muted;
 		_customCss = customCss;
 		_customJs = customJs;
+		_isBrowserTab = isBrowserTab;
+		_paused = paused;
 		RenderHandler = renderHandler;
 	}
 
@@ -54,18 +59,15 @@ internal class Overlay : IDisposable
 	}
 
 	/// <summary>
-	/// Updates the overlay with new state. Returns true if resize occurred (texture changed).
+	/// Updates the overlay with new state.
 	/// </summary>
-	public bool Update(OverlayState state)
+	public void Update(OverlayState state)
 	{
-		bool resized = false;
-
 		// Handle resize
 		var newSize = new Size(state.Width, state.Height);
 		if (newSize != RenderHandler.Size)
 		{
 			Resize(newSize);
-			resized = true;
 		}
 
 		// Handle URL change. Compare against the last requested URL, not the live address - otherwise
@@ -99,7 +101,11 @@ internal class Overlay : IDisposable
 			InjectUserJs(state.CustomJs);
 		}
 
-		return resized;
+		// Handle pause change
+		if (state.Paused != _paused)
+		{
+			Pause(state.Paused);
+		}
 	}
 
 	public void Initialise()
@@ -123,6 +129,13 @@ internal class Overlay : IDisposable
 		};
 		_browser.DisplayHandler = displayHandler;
 
+		if (_isBrowserTab)
+		{
+			var lifeSpanHandler = new TabLifeSpanHandler();
+			lifeSpanHandler.OpenTabRequested += (_, url) => OpenTabRequested?.Invoke(this, url);
+			_browser.LifeSpanHandler = lifeSpanHandler;
+		}
+
 		Rect size = RenderHandler.GetViewRect();
 
 		// General _browser config
@@ -134,6 +147,7 @@ internal class Overlay : IDisposable
 		{
 			_browser.Size = new Size(size.Width, size.Height);
 			Mute(_muted);
+			Pause(_paused);
 		};
 
 		_browser.LoadingStateChanged += (_, args) =>
@@ -149,6 +163,11 @@ internal class Overlay : IDisposable
 		_browser.AddressChanged += (_, args) => AddressChanged?.Invoke(this, args.Address);
 
 		BrowserSettings browserSettings = new() {WindowlessFrameRate = _framerate};
+		if (_isBrowserTab)
+		{
+			// Overlays are transparent by default, but websites expect the usual white background
+			browserSettings.BackgroundColor = 0xFFFFFFFF;
+		}
 
 		// Ready, boot up the _browser
 		_browser.CreateBrowser(windowInfo, browserSettings);
@@ -211,7 +230,23 @@ internal class Overlay : IDisposable
 	public void Mute(bool mute)
 	{
 		_muted = mute;
-		_browser?.GetBrowserHost().SetAudioMuted(mute);
+
+		// Gets applied on BrowserInitialized otherwise
+		if (_browser is { IsBrowserInitialized: true })
+		{
+			_browser.GetBrowserHost().SetAudioMuted(mute);
+		}
+	}
+
+	public void Pause(bool pause)
+	{
+		_paused = pause;
+
+		// Gets applied on BrowserInitialized otherwise
+		if (_browser is { IsBrowserInitialized: true })
+		{
+			_browser.GetBrowserHost().WasHidden(pause);
+		}
 	}
 
 	public void Debug()
