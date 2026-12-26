@@ -14,13 +14,13 @@ internal sealed partial class OverlayCommandHandler
 	private readonly ServiceContainer _services;
 	private readonly OverlayManager _overlayManager;
 	private readonly Func<Configuration> _getConfig;
-	private readonly Action _saveConfig;
+	private readonly Action<OverlayConfiguration> _saveConfig;
 
 	public OverlayCommandHandler(
 		ServiceContainer services,
 		OverlayManager overlayManager,
 		Func<Configuration> getConfig,
-		Action saveConfig)
+		Action<OverlayConfiguration> saveConfig)
 	{
 		_services = services;
 		_overlayManager = overlayManager;
@@ -90,7 +90,7 @@ internal sealed partial class OverlayCommandHandler
 
 		if (handled)
 		{
-			_saveConfig();
+			_saveConfig(targetConfig);
 
 			if (needsReload)
 			{

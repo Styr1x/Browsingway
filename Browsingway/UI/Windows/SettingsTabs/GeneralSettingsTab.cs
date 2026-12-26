@@ -10,9 +10,44 @@ internal class GeneralSettingsTab
 {
 	private readonly Configuration _config;
 
+	// Edit state, _config is not modified until ApplyChanges
+	private RenderingBackend _backend;
+	private bool _openLinksFromChat;
+	private string _browserStartPage = "";
+	private bool _allowEphemeralWindows;
+	private bool _allowConfigChanges;
+
 	public GeneralSettingsTab(Configuration config)
 	{
 		_config = config;
+		RevertChanges();
+	}
+
+	public bool IsDirty()
+	{
+		return _backend != _config.Backend
+			|| _openLinksFromChat != _config.OpenLinksFromChat
+			|| _browserStartPage != _config.BrowserStartPage
+			|| _allowEphemeralWindows != _config.AllowEphemeralWindows
+			|| _allowConfigChanges != _config.AllowConfigChanges;
+	}
+
+	public void ApplyChanges()
+	{
+		_config.Backend = _backend;
+		_config.OpenLinksFromChat = _openLinksFromChat;
+		_config.BrowserStartPage = _browserStartPage;
+		_config.AllowEphemeralWindows = _allowEphemeralWindows;
+		_config.AllowConfigChanges = _allowConfigChanges;
+	}
+
+	public void RevertChanges()
+	{
+		_backend = _config.Backend;
+		_openLinksFromChat = _config.OpenLinksFromChat;
+		_browserStartPage = _config.BrowserStartPage;
+		_allowEphemeralWindows = _config.AllowEphemeralWindows;
+		_allowConfigChanges = _config.AllowConfigChanges;
 	}
 
 	public void Draw()
@@ -27,13 +62,13 @@ internal class GeneralSettingsTab
 		// Rendering Backend
 		ImGui.Text("Rendering Backend");
 		ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
-		if (ImGui.BeginCombo("##Backend", _config.Backend.ToString()))
+		if (ImGui.BeginCombo("##Backend", _backend.ToString()))
 		{
 			foreach (var backend in Enum.GetValues<RenderingBackend>())
 			{
-				if (ImGui.Selectable(backend.ToString(), _config.Backend == backend))
+				if (ImGui.Selectable(backend.ToString(), _backend == backend))
 				{
-					_config.Backend = backend;
+					_backend = backend;
 				}
 			}
 			ImGui.EndCombo();
@@ -50,11 +85,7 @@ internal class GeneralSettingsTab
 		ImGui.Indent();
 		ImGuiHelpers.ScaledDummy(5);
 
-		bool openLinksFromChat = _config.OpenLinksFromChat;
-		if (ImGui.Checkbox("Open links from chat", ref openLinksFromChat))
-		{
-			_config.OpenLinksFromChat = openLinksFromChat;
-		}
+		ImGui.Checkbox("Open links from chat", ref _openLinksFromChat);
 		if (ImGui.IsItemHovered())
 		{
 			ImGui.SetTooltip("If enabled, links posted in chat become clickable and get opened in the Browser.");
@@ -64,11 +95,7 @@ internal class GeneralSettingsTab
 
 		ImGui.Text("Start page");
 		ImGui.SetNextItemWidth(300 * ImGuiHelpers.GlobalScale);
-		string startPage = _config.BrowserStartPage;
-		if (ImGui.InputText("##StartPage", ref startPage, 2048))
-		{
-			_config.BrowserStartPage = startPage;
-		}
+		ImGui.InputText("##StartPage", ref _browserStartPage, 2048);
 		if (ImGui.IsItemHovered())
 		{
 			ImGui.SetTooltip("Default website to open when creating a new tab.");
@@ -85,17 +112,8 @@ internal class GeneralSettingsTab
 		ImGui.Indent();
 		ImGuiHelpers.ScaledDummy(5);
 
-		bool allowEphemeral = _config.AllowEphemeralWindows;
-		if (ImGui.Checkbox("Allow ephemeral window creation", ref allowEphemeral))
-		{
-			_config.AllowEphemeralWindows = allowEphemeral;
-		}
-
-		bool allowConfigChanges = _config.AllowConfigChanges;
-		if (ImGui.Checkbox("Allow configuration changes", ref allowConfigChanges))
-		{
-			_config.AllowConfigChanges = allowConfigChanges;
-		}
+		ImGui.Checkbox("Allow ephemeral window creation", ref _allowEphemeralWindows);
+		ImGui.Checkbox("Allow configuration changes", ref _allowConfigChanges);
 
 		ImGuiHelpers.ScaledDummy(10);
 		ImGui.Unindent();

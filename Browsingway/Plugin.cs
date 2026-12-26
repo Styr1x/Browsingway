@@ -137,11 +137,11 @@ public class Plugin : IDalamudPlugin
 			_services,
 			_overlayManager,
 			() => _config!,
-			() =>
+			overlay =>
 			{
 				_services.PluginInterface.SavePluginConfig(_config!);
 				_overlayManager.ReloadAllFromConfig(_config!, _actManager.IsRunning);
-				_settingsWindow.OnConfigChanged();
+				_settingsWindow.OnConfigChanged(overlay);
 			});
 
 		// Handle renderer ready event

@@ -26,7 +26,7 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 	private readonly ISharedImmediateTexture? _logoTexture;
 	private readonly string _version;
 
-	private Configuration _config;
+	private readonly Configuration _config;
 
 	// Tabs
 	private enum MainTab { Settings, Overlays }
@@ -34,7 +34,7 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 	private MainTab _currentTab = MainTab.Settings;
 
 	private readonly GeneralSettingsTab _generalTab;
-	private OverlaySettingsTab _overlayTab;
+	private readonly OverlaySettingsTab _overlayTab;
 	private readonly ISharedImmediateTexture? _warningTexture;
 
 	// Layout constants
@@ -224,11 +224,12 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 
 	private bool IsDirty()
 	{
-		return _overlayTab.IsDirty();
+		return _generalTab.IsDirty() || _overlayTab.IsDirty();
 	}
 
 	private void SaveAndApply()
 	{
+		_generalTab.ApplyChanges();
 		_overlayTab.ApplyChanges();
 
 		// Save configuration to disk
@@ -240,23 +241,8 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 
 	private void RevertChanges()
 	{
-		// Reload config from disk
-		_config = _services.PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
-
-		// Re-initialize overlay tab with new config
-		// Note: We're not recreating the tab object to keep things simple, just refreshing its state
-		// Ideally we should probably pass the new config to the tab, but for now we might need to recreate it 
-		// or add a method to update config. 
-		// Let's modify OverlaySettingsTab to support state refresh or just create a new one.
-		// Since we can't easily modify the tab constructor arguments without changing the class, let's just make sure
-		// the tab uses the config reference we passed. Wait, if we change _config reference here, the tab still holds the old one.
-		// We need to update the tab's config reference.
-
-		// Correction: I should update OverlaySettingsTab to allow updating config or just look at the code I wrote for OverlaySettingsTab.
-		// OverlaySettingsTab takes Configuration in constructor and stores it in _config field.
-		// So if I replace _config here, I need to propagate it.
-		// Easier approach: Re-instantiate the tab.
-		_overlayTab = new OverlaySettingsTab(_config, _overlayManager, _getActAvailable, _warningTexture);
+		_generalTab.RevertChanges();
+		_overlayTab.RevertChanges();
 	}
 
 	/// <summary>
@@ -268,10 +254,10 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 	}
 
 	/// <summary>
-	/// Called when config changes externally (e.g., via command).
+	/// Called when an overlay config changes externally (e.g., via command).
 	/// </summary>
-	public void OnConfigChanged()
+	public void OnConfigChanged(OverlayConfiguration overlay)
 	{
-		_overlayTab.RefreshEditStates();
+		_overlayTab.RefreshEditState(overlay);
 	}
 }

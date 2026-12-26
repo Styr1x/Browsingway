@@ -38,10 +38,10 @@ internal partial class OverlaySettingsTab
 	private readonly Func<bool> _getActAvailable;
 	private readonly ISharedImmediateTexture? _texWarningIcon;
 
-	// Edit state
-	private readonly Dictionary<Guid, OverlayEditState> _editStates = [];
+	// Edit state. Additions, deletions and edits only touch this list, _config is not modified until ApplyChanges.
+	private readonly List<OverlayEditState> _editStates = [];
 	private Guid? _selectedOverlayGuid;
-	private readonly HashSet<Guid> _newOverlays = [];
+	private Guid? _forceSelectGuid;
 
 	public OverlaySettingsTab(Configuration config, OverlayManager overlayManager, Func<bool> getActAvailable, ISharedImmediateTexture? warningIcon)
 	{
@@ -49,28 +49,27 @@ internal partial class OverlaySettingsTab
 		_texWarningIcon = warningIcon;
 		_overlayManager = overlayManager;
 		_getActAvailable = getActAvailable;
-		RefreshEditStates();
+		RevertChanges();
 	}
 
 	#region Public API
 
-	public void RefreshEditStates()
+	/// <summary>
+	/// Reloads a single overlay after its config was changed externally. Pending edits to other overlays are kept.
+	/// </summary>
+	public void RefreshEditState(OverlayConfiguration config)
 	{
-		_editStates.Clear();
-		foreach (var config in _config.Overlays)
-		{
-			_editStates[config.Guid] = OverlayEditState.FromConfig(config);
-		}
+		_editStates.Find(s => s.Guid == config.Guid)?.LoadFrom(config);
 	}
 
 	public bool IsDirty()
 	{
-		if (_newOverlays.Count > 0)
+		if (_editStates.Count != _config.Overlays.Count)
 			return true;
 
-		foreach (var (guid, editState) in _editStates)
+		foreach (var editState in _editStates)
 		{
-			var config = _config.Overlays.Find(o => o.Guid == guid);
+			var config = _config.Overlays.Find(o => o.Guid == editState.Guid);
 			if (config == null || editState.IsDifferentFrom(config))
 				return true;
 		}
@@ -80,23 +79,29 @@ internal partial class OverlaySettingsTab
 
 	public void ApplyChanges()
 	{
-		foreach (var (guid, editState) in _editStates)
-		{
-			var config = _config.Overlays.Find(o => o.Guid == guid);
-			if (config != null)
-			{
-				editState.ApplyTo(config);
-			}
-		}
+		_config.Overlays.RemoveAll(o => !_editStates.Exists(s => s.Guid == o.Guid));
 
-		_newOverlays.Clear();
+		foreach (var editState in _editStates)
+		{
+			// Existing objects have to be updated in place, the overlay windows hold references to them
+			var config = _config.Overlays.Find(o => o.Guid == editState.Guid);
+			if (config == null)
+			{
+				config = new OverlayConfiguration { Guid = editState.Guid };
+				_config.Overlays.Add(config);
+			}
+
+			editState.ApplyTo(config);
+		}
 	}
 
 	public void RevertChanges()
 	{
+		CloseEditors();
 		_selectedOverlayGuid = null;
-		_newOverlays.Clear();
-		RefreshEditStates();
+		_forceSelectGuid = null;
+		_editStates.Clear();
+		_editStates.AddRange(_config.Overlays.Select(OverlayEditState.FromConfig));
 	}
 
 	public void CloseEditors()
@@ -116,29 +121,26 @@ internal partial class OverlaySettingsTab
 	{
 		if (ImGui.BeginTabBar("OverlayTabs", ImGuiTabBarFlags.FittingPolicyScroll))
 		{
-			foreach (var overlay in _config.Overlays)
+			foreach (var editState in _editStates)
 			{
-				if (!_editStates.TryGetValue(overlay.Guid, out var editState))
-					continue;
-
 				ImGuiTabItemFlags flags = ImGuiTabItemFlags.None;
 
 				// Select newly created overlay
-				if (_selectedOverlayGuid == overlay.Guid && _newOverlays.Contains(overlay.Guid))
+				if (_forceSelectGuid == editState.Guid)
 				{
 					flags |= ImGuiTabItemFlags.SetSelected;
-					_newOverlays.Remove(overlay.Guid);
+					_forceSelectGuid = null;
 				}
 
 				bool tabOpen = true;
-				if (ImGui.BeginTabItem($"{overlay.Name}##{overlay.Guid}", ref tabOpen, flags))
+				if (ImGui.BeginTabItem($"{editState.Name}###{editState.Guid}", ref tabOpen, flags))
 				{
 					// Close editors when switching overlay tabs
-					if (_selectedOverlayGuid != overlay.Guid)
+					if (_selectedOverlayGuid != editState.Guid)
 					{
 						CloseEditors();
 					}
-					_selectedOverlayGuid = overlay.Guid;
+					_selectedOverlayGuid = editState.Guid;
 
 					ImGui.BeginChild("OverlaySettings", Vector2.Zero, false);
 					RenderOverlaySettings(editState);
@@ -150,7 +152,7 @@ internal partial class OverlaySettingsTab
 				if (!tabOpen)
 				{
 					// Request confirmation before deleting
-					_pendingDeleteGuid = overlay.Guid;
+					_pendingDeleteGuid = editState.Guid;
 					_pendingDeleteName = editState.Name;
 					ImGui.OpenPopup("Delete Overlay?");
 				}
@@ -162,11 +164,9 @@ internal partial class OverlaySettingsTab
 			// Add button
 			if (ImGui.TabItemButton("+", ImGuiTabItemFlags.Trailing))
 			{
-				var newOverlay = new OverlayConfiguration();
-				_config.Overlays.Add(newOverlay);
-				_editStates[newOverlay.Guid] = OverlayEditState.FromConfig(newOverlay);
-				_selectedOverlayGuid = newOverlay.Guid;
-				_newOverlays.Add(newOverlay.Guid);
+				var newOverlay = OverlayEditState.FromConfig(new OverlayConfiguration());
+				_editStates.Add(newOverlay);
+				_forceSelectGuid = newOverlay.Guid;
 			}
 			if (ImGui.IsItemHovered())
 				ImGui.SetTooltip("Add new overlay");
@@ -174,7 +174,7 @@ internal partial class OverlaySettingsTab
 			ImGui.EndTabBar();
 		}
 
-		if (_config.Overlays.Count == 0)
+		if (_editStates.Count == 0)
 		{
 			ImGuiHelpers.ScaledDummy(20);
 			ImGui.TextColored(UIConstants.DisabledTextColor, "Click + to create your first overlay.");
@@ -547,10 +547,13 @@ internal partial class OverlaySettingsTab
 		// Action buttons
 		if (ImGui.Button("Reload", new Vector2(UIConstants.ButtonWidth, 0)))
 		{
-			_overlayManager.NavigateOverlay(state.Guid, state.Url);
+			// Use the saved URL, an unsaved one would be reverted by the next sync
+			var config = _config.Overlays.Find(o => o.Guid == state.Guid);
+			if (config != null)
+				_overlayManager.NavigateOverlay(config.Guid, config.Url);
 		}
 		if (ImGui.IsItemHovered())
-			ImGui.SetTooltip("Reload the overlay page");
+			ImGui.SetTooltip("Reload the overlay with its saved URL");
 
 		ImGui.SameLine();
 
@@ -719,14 +722,7 @@ internal partial class OverlaySettingsTab
 			{
 				if (_pendingDeleteGuid.HasValue)
 				{
-					var overlay = _config.Overlays.Find(o => o.Guid == _pendingDeleteGuid.Value);
-					if (overlay != null)
-					{
-						_config.Overlays.Remove(overlay);
-						_editStates.Remove(_pendingDeleteGuid.Value);
-						if (_selectedOverlayGuid == _pendingDeleteGuid.Value)
-							_selectedOverlayGuid = _config.Overlays.FirstOrDefault()?.Guid;
-					}
+					_editStates.RemoveAll(s => s.Guid == _pendingDeleteGuid.Value);
 				}
 				_pendingDeleteGuid = null;
 				_pendingDeleteName = null;

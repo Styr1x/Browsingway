@@ -42,28 +42,37 @@ internal sealed class OverlayEditState
 	/// <summary>
 	/// Creates an edit state from an existing configuration.
 	/// </summary>
-	public static OverlayEditState FromConfig(OverlayConfiguration config) => new()
+	public static OverlayEditState FromConfig(OverlayConfiguration config)
 	{
-		Guid = config.Guid,
-		Name = config.Name,
-		Url = config.Url,
-		Zoom = config.Zoom,
-		Opacity = config.Opacity,
-		Framerate = config.Framerate,
-		BaseVisibility = config.BaseVisibility,
-		Locked = config.Locked,
-		Muted = config.Muted,
-		TypeThrough = config.TypeThrough,
-		ClickThrough = config.ClickThrough,
-		PositionMode = config.PositionMode,
-		PositionX = config.PositionX,
-		PositionY = config.PositionY,
-		PositionWidth = config.PositionWidth,
-		PositionHeight = config.PositionHeight,
-		CustomCss = config.CustomCss,
-		CustomJs = config.CustomJs,
-		VisibilityRules = config.VisibilityRules.Select(r => new VisibilityRule { Enabled = r.Enabled, Negated = r.Negated, Trigger = r.Trigger, Action = r.Action, DelaySeconds = r.DelaySeconds }).ToList()
-	};
+		var state = new OverlayEditState { Guid = config.Guid };
+		state.LoadFrom(config);
+		return state;
+	}
+
+	/// <summary>
+	/// Discards all edits and reloads the values from the configuration.
+	/// </summary>
+	public void LoadFrom(OverlayConfiguration config)
+	{
+		Name = config.Name;
+		Url = config.Url;
+		Zoom = config.Zoom;
+		Opacity = config.Opacity;
+		Framerate = config.Framerate;
+		BaseVisibility = config.BaseVisibility;
+		Locked = config.Locked;
+		Muted = config.Muted;
+		TypeThrough = config.TypeThrough;
+		ClickThrough = config.ClickThrough;
+		PositionMode = config.PositionMode;
+		PositionX = config.PositionX;
+		PositionY = config.PositionY;
+		PositionWidth = config.PositionWidth;
+		PositionHeight = config.PositionHeight;
+		CustomCss = config.CustomCss;
+		CustomJs = config.CustomJs;
+		VisibilityRules = config.VisibilityRules.Select(r => new VisibilityRule { Enabled = r.Enabled, Negated = r.Negated, Trigger = r.Trigger, Action = r.Action, DelaySeconds = r.DelaySeconds }).ToList();
+	}
 
 	/// <summary>
 	/// Applies the edit state back to a configuration.
