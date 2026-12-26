@@ -450,13 +450,6 @@ internal class OverlayWindow : Window, IDisposable
 			return;
 		}
 
-		InputModifier modifier = InputModifier.None;
-		if (io.KeyShift) { modifier |= InputModifier.Shift; }
-
-		if (io.KeyCtrl) { modifier |= InputModifier.Control; }
-
-		if (io.KeyAlt) { modifier |= InputModifier.Alt; }
-
 		_renderProcessManager.Rpc?.MouseButton(new MouseButtonMessage
 		{
 			Guid = RenderGuid.ToByteArray(),
@@ -467,7 +460,7 @@ internal class OverlayWindow : Window, IDisposable
 			Up = up,
 			WheelX = wheelX,
 			WheelY = wheelY,
-			Modifier = modifier
+			Modifier = BrowserInputHelper.GetModifiers()
 		}).FireAndForget(_services.PluginLog);
 	}
 

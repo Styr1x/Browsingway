@@ -8,6 +8,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 using System.Collections.Concurrent;
 using System.Numerics;
+using VK = TerraFX.Interop.Windows.VK;
 using System.Runtime.InteropServices;
 
 namespace Browsingway.Tests;
@@ -15,8 +16,7 @@ namespace Browsingway.Tests;
 /// <summary>
 /// Uses the real browser window and the real renderer with simulated mouse and keyboard input.
 /// </summary>
-[Collection(UiCollection.Name)]
-public sealed unsafe partial class BrowserWindowTests : IDisposable
+public sealed unsafe partial class BrowserWindowTests : UiTest
 {
 	private const string AnimatedPage =
 		"""
@@ -27,44 +27,18 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 		</script>
 		""";
 
-	private readonly RendererFixture _fixture;
-	private readonly TestServer _server = new();
-	private readonly FakeDalamud _dalamud;
-	private readonly GameEnvTracker _environment;
-	private readonly OverlayManager _overlays;
 	private readonly BrowserWindow _window;
-
 	private Vector2 _windowSize = new(800, 600);
 	private Vector2 _windowPos;
 	private bool _isDrawn = true;
 
-	public BrowserWindowTests(RendererFixture fixture)
+	public BrowserWindowTests(RendererFixture fixture) : base(fixture)
 	{
-		_fixture = fixture;
-		_dalamud = new FakeDalamud((nint)fixture.Graphics.Device);
-		_environment = new GameEnvTracker(_dalamud.Services, new ActManager(_dalamud.Services));
-		_overlays = new OverlayManager(_dalamud.Services, fixture.RenderProcess, DevPaths.PluginDir, new WindowSystem("Tests"), _environment);
-		_window = new BrowserWindow(_dalamud.Services, _overlays, fixture.RenderProcess, new Configuration { Version = 1 }, DevPaths.PluginDir);
-		fixture.Rpc.RendererReady += OnRendererReady;
+		_window = new BrowserWindow(Dalamud.Services, Overlays, fixture.RenderProcess, new Configuration { Version = 1 }, DevPaths.PluginDir);
 	}
 
-	public void Dispose()
-	{
-		ImGuiIOPtr io = ImGui.GetIO();
-		io.AddMouseButtonEvent(0, false);
-		io.AddMousePosEvent(1500, 900);
-		_isDrawn = true;
-		for (int i = 0; i < 3; i++) Frame();
-
-		_fixture.Rpc.RendererReady -= OnRendererReady;
-		_window.Dispose();
-		_overlays.Dispose();
-		_environment.Dispose();
-		_server.Dispose();
-	}
-
-	// Same as in the plugin
-	private void OnRendererReady(RendererReadyMessage _) => _dalamud.Services.Framework.RunOnFrameworkThread(_overlays.SyncNow);
+	protected override void DisposeWindow() => _window.Dispose();
+	protected override Vector2 ContentPos => _window.ContentPos;
 
 	#region Tabs
 
@@ -79,7 +53,7 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 	[RendererFact]
 	public void PagesWithoutBackgroundAreWhite()
 	{
-		_server.Page("/plain", "<title>plain</title>text");
+		Server.Page("/plain", "<title>plain</title>text");
 		Open("/plain", "plain");
 		Run(0.3);
 
@@ -89,12 +63,12 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 	[RendererFact]
 	public void TitleChangesDontSwitchTabs()
 	{
-		_server.Page("/animated", AnimatedPage).Page("/other", "<title>other</title>");
+		Server.Page("/animated", AnimatedPage).Page("/other", "<title>other</title>");
 		Open("/animated", "1");
 		BrowserTab other = OpenInNewTab("/other", "other");
-		int timer = _server.Hits("/timer");
+		int timer = Server.Hits("/timer");
 
-		WaitUntil(() => _server.Hits("/timer") > timer + 2, "the title changed in the background");
+		WaitUntil(() => Server.Hits("/timer") > timer + 2, "the title changed in the background");
 
 		Assert.Same(other, _window.ActiveTab);
 	}
@@ -102,7 +76,7 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 	[RendererFact]
 	public void ClosingAnotherTabKeepsTheSelection()
 	{
-		_server.Page("/first", "<title>first</title>").Page("/other", "<title>other</title>");
+		Server.Page("/first", "<title>first</title>").Page("/other", "<title>other</title>");
 		Run(0.1);
 		OpenInNewTab("/first", "first");
 		BrowserTab other = OpenInNewTab("/other", "other");
@@ -117,7 +91,7 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 	[RendererFact]
 	public void PlusSelectsAnExistingNewTab()
 	{
-		_server.Page("/page", "<title>page</title>");
+		Server.Page("/page", "<title>page</title>");
 		Open("/page", "page");
 		BrowserTab page = _window.ActiveTab;
 		_window.AddTab();
@@ -138,7 +112,7 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 	[RendererFact]
 	public void LinksToNewWindowsOpenATab()
 	{
-		_server.Page("/links", "<title>links</title><a href='/target' target='_blank' style='display: block; height: 300px'>link</a>")
+		Server.Page("/links", "<title>links</title><a href='/target' target='_blank' style='display: block; height: 300px'>link</a>")
 			.Page("/target", "<title>target</title>");
 		Open("/links", "links");
 		Run(0.3);
@@ -154,7 +128,7 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 	[RendererFact]
 	public void ResetTabsLoseTitleAndFavicon()
 	{
-		_server.Page("/icon", "<link rel='icon' href='/icon.png'><title>icon</title>");
+		Server.Page("/icon", "<link rel='icon' href='/icon.png'><title>icon</title>");
 		Open("/icon", "icon");
 		WaitUntil(() => _window.ActiveTab.FaviconTexture != null, "the favicon is loaded");
 
@@ -163,16 +137,16 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 
 		Assert.Equal("New Tab", Assert.Single(_window.Tabs).Name);
 		Assert.Null(_window.ActiveTab.FaviconTexture);
-		Assert.Equal(0, _dalamud.LivingTextures);
+		Assert.Equal(0, Dalamud.LivingTextures);
 	}
 
 	[RendererFact]
 	public void InPageNavigationKeepsTitleAndFavicon()
 	{
-		_server.Page("/app", "<link rel='icon' href='/icon.png'><title>app</title><script>setTimeout(() => history.pushState({}, '', '/app/inside'), 1000)</script>");
+		Server.Page("/app", "<link rel='icon' href='/icon.png'><title>app</title><script>setTimeout(() => history.pushState({}, '', '/app/inside'), 1000)</script>");
 		Open("/app", "app");
 
-		WaitUntil(() => _window.ActiveTab.Url == _server.Url("/app/inside"), "the page navigated");
+		WaitUntil(() => _window.ActiveTab.Url == Server.Url("/app/inside"), "the page navigated");
 		Run(0.5);
 
 		Assert.Equal("app", _window.ActiveTab.Name);
@@ -182,11 +156,11 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 	[RendererFact]
 	public void GoingBackToABlankPageResetsTheAddress()
 	{
-		_server.Page("/page", "<title>page</title>");
+		Server.Page("/page", "<title>page</title>");
 		WaitUntil(() => _window.Tabs.Count == 1 && _window.ActiveTab.Texture != null, "the blank page is open");
 		Open("/page", "page");
 
-		_overlays.GoBack(_window.ActiveTab.OverlayGuid);
+		Overlays.GoBack(_window.ActiveTab.OverlayGuid);
 
 		WaitUntil(() => _window.ActiveTab.Url == "about:blank", "the address is updated");
 		Assert.Equal("New Tab", _window.ActiveTab.Name);
@@ -199,43 +173,43 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 	[RendererFact]
 	public void BackgroundTabsArePausedButKeepRunning()
 	{
-		_server.Page("/animated", AnimatedPage);
+		Server.Page("/animated", AnimatedPage);
 		Open("/animated", "1");
-		WaitUntil(() => _server.Hits("/frame") > 0, "the page is animated");
+		WaitUntil(() => Server.Hits("/frame") > 0, "the page is animated");
 		_window.AddTab();
 		Run(0.6);
 
-		int frames = _server.Hits("/frame");
-		int timer = _server.Hits("/timer");
-		WaitUntil(() => _server.Hits("/timer") > timer + 1, "the page is still running");
+		int frames = Server.Hits("/frame");
+		int timer = Server.Hits("/timer");
+		WaitUntil(() => Server.Hits("/timer") > timer + 1, "the page is still running");
 
-		Assert.InRange(_server.Hits("/frame"), frames, frames + 1);
+		Assert.InRange(Server.Hits("/frame"), frames, frames + 1);
 	}
 
 	[RendererFact]
 	public void ClosedBrowserIsPausedAndMuted()
 	{
-		_server.Page("/animated", AnimatedPage);
+		Server.Page("/animated", AnimatedPage);
 		Open("/animated", "1");
-		Assert.False(_overlays.ActiveConfigs[_window.ActiveTab.OverlayGuid].Muted);
+		Assert.False(Overlays.ActiveConfigs[_window.ActiveTab.OverlayGuid].Muted);
 
 		_window.OnClose();
 		_isDrawn = false;
 		Run(0.6);
-		int frames = _server.Hits("/frame");
+		int frames = Server.Hits("/frame");
 		Run(0.5);
-		Assert.True(_overlays.ActiveConfigs[_window.ActiveTab.OverlayGuid].Muted);
-		Assert.InRange(_server.Hits("/frame"), frames, frames + 1);
+		Assert.True(Overlays.ActiveConfigs[_window.ActiveTab.OverlayGuid].Muted);
+		Assert.InRange(Server.Hits("/frame"), frames, frames + 1);
 
 		_isDrawn = true;
-		WaitUntil(() => _server.Hits("/frame") > frames + 2, "the page is animated again");
-		Assert.False(_overlays.ActiveConfigs[_window.ActiveTab.OverlayGuid].Muted);
+		WaitUntil(() => Server.Hits("/frame") > frames + 2, "the page is animated again");
+		Assert.False(Overlays.ActiveConfigs[_window.ActiveTab.OverlayGuid].Muted);
 	}
 
 	[RendererFact]
 	public void ResizingNeverShowsBlankTextures()
 	{
-		_server.Page("/white", "<title>white</title><body style='background: white'>");
+		Server.Page("/white", "<title>white</title><body style='background: white'>");
 		Open("/white", "white");
 		WaitUntil(() => ReadPixel(_window.ActiveTab.Texture!) == 0xFFFFFFFF, "the page is painted");
 		Guid guid = _window.ActiveTab.OverlayGuid;
@@ -253,7 +227,7 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 			if (pixel != 0xFFFFFFFF) blank.Enqueue($"{pixel:X8}");
 		}
 
-		_fixture.Rpc.UpdateTexture += OnTexture;
+		Fixture.Rpc.UpdateTexture += OnTexture;
 		for (int i = 0; i < 60; i++)
 		{
 			_windowSize -= new Vector2(4, 2);
@@ -261,7 +235,7 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 		}
 
 		WaitUntil(() => _window.ActiveTab.Texture!.Size.X < _windowSize.X, "the texture has the final size");
-		_fixture.Rpc.UpdateTexture -= OnTexture;
+		Fixture.Rpc.UpdateTexture -= OnTexture;
 
 		Assert.True(announced > 0);
 		Assert.Empty(blank);
@@ -270,13 +244,13 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 	[RendererFact]
 	public void RecoversFromARendererCrash()
 	{
-		_server.Page("/page", "<title>page</title>");
+		Server.Page("/page", "<title>page</title>");
 		Open("/page", "page");
 		ImGuiSharedTexture? oldTexture = _window.ActiveTab.Texture;
 
-		_fixture.RenderProcess.Process.Kill(true);
+		Fixture.RenderProcess.Process.Kill(true);
 
-		WaitUntil(() => _window.ActiveTab.Texture != oldTexture && _server.Hits("/page") == 2, "the page is back", 25);
+		WaitUntil(() => _window.ActiveTab.Texture != oldTexture && Server.Hits("/page") == 2, "the page is back", 25);
 	}
 
 	#endregion
@@ -286,7 +260,7 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 	[RendererFact]
 	public void DraggingInThePageStaysInThePage()
 	{
-		_server.Page("/mouse", "<title>mouse</title><body style='background: white'>text<script>for (const e of ['mousedown', 'mouseup']) addEventListener(e, () => fetch('/' + e))</script>");
+		Server.Page("/mouse", "<title>mouse</title><body style='background: white'>text<script>for (const e of ['mousedown', 'mouseup']) addEventListener(e, () => fetch('/' + e))</script>");
 		Open("/mouse", "mouse");
 		Run(0.3);
 		Vector2 windowPos = _windowPos;
@@ -301,9 +275,9 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 
 		ImGui.GetIO().AddMouseButtonEvent(0, false);
 
-		WaitUntil(() => _server.Hits("/mouseup") == 1, "the page gets the mouse-up from outside of the window");
+		WaitUntil(() => Server.Hits("/mouseup") == 1, "the page gets the mouse-up from outside of the window");
 		Run(0.05);
-		Assert.Equal(1, _server.Hits("/mousedown"));
+		Assert.Equal(1, Server.Hits("/mousedown"));
 		Assert.Equal(windowPos, _windowPos);
 		Assert.False(_window.IsMouseInContent);
 	}
@@ -311,7 +285,7 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 	[RendererFact]
 	public void TextCanBeSelectedByDragging()
 	{
-		_server.Page("/text",
+		Server.Page("/text",
 			"""
 			<title>text</title><body style="background: white; font-size: 40px">Selectable text<script>
 				addEventListener('mouseup', () => setTimeout(() => { if (getSelection().toString().length > 3) fetch('/selected') }, 50));
@@ -331,13 +305,51 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 
 		ImGui.GetIO().AddMouseButtonEvent(0, false);
 
-		WaitUntil(() => _server.Hits("/selected") == 1, "text is selected");
+		WaitUntil(() => Server.Hits("/selected") == 1, "text is selected");
+	}
+
+	[RendererFact]
+	public void FastTypingKeepsTheOrder()
+	{
+		Server.Page("/type", "<title>typed:</title><body style='background: white'><input id='i' style='width: 100%; height: 300px'><script>setInterval(() => document.title = 'typed:' + i.value, 50)</script>");
+		Open("/type", "typed:");
+		Run(0.3);
+		MoveMouse(100, 100);
+		Click();
+		Run(0.2);
+
+		string text = string.Concat(Enumerable.Range(100, 200));
+		foreach (char c in text)
+		{
+			_window.WndProcMessage(WindowsMessage.WM_CHAR, c, 1);
+		}
+
+		text = "typed:" + text;
+		WaitUntil(() => _window.ActiveTab.Name.Length >= text.Length, "everything is typed");
+		Assert.Equal(text, _window.ActiveTab.Name);
+	}
+
+	[RendererFact]
+	public void ControlClickOnReloadSkipsTheCache()
+	{
+		Server.Page("/reload", "<title>reload</title>");
+		Open("/reload", "reload");
+		Assert.Equal(1, Server.Hits("/reload"));
+
+		// Third button of the row above the page
+		HoldKeys(VK.VK_CONTROL);
+		MoveMouse(53, -15);
+		Click();
+		HoldKeys();
+
+		WaitUntil(() => Server.Hits("/reload") == 2, "the page is reloaded");
+		Assert.Equal("no-cache", Server.LastHeader("/reload", "Cache-Control"));
 	}
 
 	[RendererFact]
 	public void KeyboardIsOnlyCapturedWhileTheWindowIsDrawn()
 	{
-		_server.Page("/keys", "<title>keys</title><body style='background: white'>text<script>addEventListener('keydown', () => fetch('/keydown'))</script>");
+		Server.Page("/keys", "<title>keys</title><body style='background: white'>text<script>addEventListener('keydown', () => fetch('/keydown'))</script>");
 		Open("/keys", "keys");
 		Run(0.3);
 
@@ -345,7 +357,7 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 		MoveMouse(200, 200);
 		Click();
 		Assert.True(PressKey());
-		WaitUntil(() => _server.Hits("/keydown") == 1, "the page gets the key");
+		WaitUntil(() => Server.Hits("/keydown") == 1, "the page gets the key");
 
 		_isDrawn = false;
 		Run(0.1);
@@ -357,54 +369,31 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 	private void Open(string path, string title)
 	{
 		Run(0.05);
-		_window.NavigateCurrentTab(_server.Url(path));
+		_window.NavigateCurrentTab(Server.Url(path));
 		WaitUntil(() => _window.ActiveTab.Name == title && _window.ActiveTab.Texture != null, $"{path} is open");
 	}
 
 	private BrowserTab OpenInNewTab(string path, string title)
 	{
-		_window.OpenTab(_server.Url(path), "");
+		_window.OpenTab(Server.Url(path), "");
 		WaitUntil(() => _window.ActiveTab.Name == title && _window.ActiveTab.Texture != null, $"{path} is open");
 		return _window.ActiveTab;
 	}
 
-	private uint ReadPixel(ImGuiSharedTexture texture) => _fixture.Graphics.ReadPixel(texture, 300, 300);
-
-	private void MoveMouse(float x, float y)
-	{
-		ImGui.GetIO().AddMousePosEvent(_window.ContentPos.X + x, _window.ContentPos.Y + y);
-		Run(0.02);
-	}
-
-	private void Click()
-	{
-		Run(0.1);
-		ImGui.GetIO().AddMouseButtonEvent(0, true);
-		Run(0.05);
-		ImGui.GetIO().AddMouseButtonEvent(0, false);
-		Run(0.05);
-	}
+	private uint ReadPixel(ImGuiSharedTexture texture) => Fixture.Graphics.ReadPixel(texture, 300, 300);
 
 	private bool PressKey() => _window.WndProcMessage(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled;
 
-	private void WaitUntil(Func<bool> condition, string description, int seconds = 10) => _fixture.WaitUntil(condition, description, seconds, Frame);
-	private void Run(double seconds) => _fixture.Run(seconds, Frame);
-
-	private void Frame()
+	protected override void Draw()
 	{
-		_dalamud.Update();
-		ImGui.NewFrame();
-		if (_isDrawn)
-		{
-			ImGui.SetNextWindowPos(new Vector2(100, 100), ImGuiCond.FirstUseEver);
-			ImGui.SetNextWindowSize(_windowSize);
-			ImGui.Begin("Browser test");
-			_window.Draw();
-			_windowPos = ImGui.GetWindowPos();
-			ImGui.End();
-		}
+		if (!_isDrawn) return;
 
-		ImGui.EndFrame();
+		ImGui.SetNextWindowPos(new Vector2(100, 100), ImGuiCond.FirstUseEver);
+		ImGui.SetNextWindowSize(_windowSize);
+		ImGui.Begin("Browser test");
+		_window.Draw();
+		_windowPos = ImGui.GetWindowPos();
+		ImGui.End();
 	}
 
 	private static uint s_rendererId;
@@ -412,7 +401,7 @@ public sealed unsafe partial class BrowserWindowTests : IDisposable
 
 	private int CountNativeWindows()
 	{
-		s_rendererId = (uint)_fixture.RenderProcess.Process.Id;
+		s_rendererId = (uint)Fixture.RenderProcess.Process.Id;
 		s_nativeWindows = 0;
 		EnumWindows(&OnWindow, 0);
 		return s_nativeWindows;

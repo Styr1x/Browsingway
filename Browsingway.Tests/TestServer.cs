@@ -14,6 +14,7 @@ internal sealed class TestServer : IDisposable
 	private readonly ConcurrentDictionary<string, int> _hits = new();
 	private readonly ConcurrentDictionary<string, string> _pages = new();
 	private readonly ConcurrentDictionary<string, string> _redirects = new();
+	private readonly ConcurrentDictionary<string, System.Collections.Specialized.NameValueCollection> _headers = new();
 	private readonly string _root;
 
 	public TestServer()
@@ -36,6 +37,8 @@ internal sealed class TestServer : IDisposable
 	public string Url(string path) => _root + path;
 	public int Hits(string path) => _hits.GetValueOrDefault(path);
 
+	public string? LastHeader(string path, string name) => _headers[path][name];
+
 	public TestServer Page(string path, string html)
 	{
 		_pages[path] = html;
@@ -56,6 +59,7 @@ internal sealed class TestServer : IDisposable
 			{
 				HttpListenerContext context = await _listener.GetContextAsync();
 				string path = context.Request.Url!.AbsolutePath;
+				_headers[path] = context.Request.Headers;
 				_hits.AddOrUpdate(path, 1, (_, count) => count + 1);
 
 				context.Response.Headers["Cache-Control"] = "no-store";

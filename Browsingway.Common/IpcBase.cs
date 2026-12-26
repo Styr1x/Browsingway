@@ -10,6 +10,9 @@ namespace Browsingway.Common;
 
 public class IpcBase : IDisposable
 {
+	// Upper limit for waiting on the previous message, e.g. if the renderer crashed before confirming it
+	private const int ConfirmationTimeoutMs = 1000;
+
 	private readonly RpcBuffer _buffer;
 
 	// The buffer blocks the caller for up to a second per message once the other side stops reading (hang, breakpoint).
@@ -32,11 +35,16 @@ public class IpcBase : IDisposable
 		{
 			try
 			{
-				sent.SetResult(_buffer.RemoteRequestAsync(data));
+				Task<RpcResponse> response = _buffer.RemoteRequestAsync(data);
+				sent.SetResult(response);
+
+				// The receiver handles every message in its own task, so they can overtake each other (e.g. keys while typing).
+				// Messages are confirmed after they were handled: waiting for that keeps the order.
+				Task.WaitAny([response], ConfirmationTimeoutMs);
 			}
 			catch (Exception e)
 			{
-				sent.SetException(e);
+				sent.TrySetException(e);
 			}
 		}
 	}
