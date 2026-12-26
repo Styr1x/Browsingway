@@ -1,271 +1,303 @@
 # Browsingway IPC API
 
-This document describes the Dalamud IPC interface for interacting with Browsingway from other plugins.
+> **Draft for API version 1. Not implemented yet, everything can still change.**
 
-## Overview
+With this API other Dalamud plugins can render web content with Browsingway: inside of their own ImGui windows, freely on the screen, or in a window managed by Browsingway.
 
-Browsingway exposes IPC functions that allow other plugins to:
+## Quick start
 
-- Create and manage ephemeral overlays (session-only, not saved to config)
-- Add overlays to the persistent configuration
+Copy `BrowsingwayClient.cs` into your plugin, it wraps everything below. Without it, showing a web page in your own window looks like this:
 
-All functions use JSON for input/output to ensure forward compatibility.
+```csharp
+var create = PluginInterface.GetIpcSubscriber<string, string>("Browsingway.Page.Create");
+var draw = PluginInterface.GetIpcSubscriber<string, string>("Browsingway.Page.Draw");
 
-The current API Version is **1**.
+// Once
+JsonNode result = JsonNode.Parse(create.InvokeFunc("""{ "url": "https://dalamud.dev" }"""))!;
+string page = (string)result["page"]!;
 
-## Permissions
+// Every frame, inside of your ImGui window
+draw.InvokeFunc($$"""{ "page": "{{page}}", "width": 800, "height": 600 }""");
+```
 
-IPC features are gated by user configuration and are enabled by default:
+## Basics
 
-- **Ephemeral Overlays**: Allows the creation and management of ephemeral overlays.
-- **Config Changes**: Allows for Plugins to add overlays to the persistent configuration.
+### Pages
 
-`Browsingway.GetInfo` will return the current permissions.
+A **page** is a web page that belongs to your plugin. There are three ways to show it, you can also combine them:
 
-## Response Format
+| Way                                   | Use it for                                                                |
+|---------------------------------------|---------------------------------------------------------------------------|
+| [`Page.Draw`](#pagedraw)              | A page inside of your ImGui window. Mouse and keyboard just work.         |
+| [`Page.GetTexture`](#pagegettexture)  | Full control: any shape, any place, several times. You send the input.    |
+| [`window`](#window) option            | A window managed by Browsingway, like the overlays of the user.           |
 
-All functions that accept input return a standard response format:
+### Calling functions
+
+- Every function takes one JSON object as a string and returns one as a string: `GetIpcSubscriber<string, string>`. Send `{}` if you have nothing to say.
+- Call them from the framework or the draw thread. They return immediately, results of slow things arrive as [events](#events).
+- If Browsingway is not installed or not loaded, Dalamud throws `IpcNotReadyError`.
+
+### Answers
 
 ```json
-{
-  "success": true,
-  "error": "Error message if success is false",
-  "...": "Additional fields depending on the function"
-}
+{ "success": true, "ignoredFields": ["rotation"] }
 ```
+
+```json
+{ "success": false, "error": "invalid_value", "message": "width has to be between 1 and 8192", "field": "width" }
+```
+
+- `error` is a fixed code for your code, `message` a text for humans.
+- `ignoredFields` is only there if you sent fields this version of Browsingway doesn't know.
+
+| Error               | Meaning                                                              |
+|---------------------|----------------------------------------------------------------------|
+| `invalid_json`      | The request is not a JSON object.                                    |
+| `missing_field`     | A required field is missing, see `field`.                            |
+| `invalid_value`     | A field has the wrong type or an impossible value, see `field`.      |
+| `unknown_page`      | The page doesn't exist (anymore) or belongs to another plugin.       |
+| `unknown_action`    | `Page.Action` doesn't know this action.                              |
+| `permission_denied` | The user doesn't allow your plugin to show web content.              |
+| `limit_reached`     | Too many pages. The limit is 20 per plugin.                          |
+| `wrong_thread`      | Called from another thread than the framework or draw thread.        |
+
+### Permission
+
+The user is asked once per plugin whether it may show web content, and can change the answer in the settings. You don't have to do anything for it:
+
+- The question appears when you create the first page.
+- Until it is answered your pages exist, but stay empty. You can already use all functions.
+- You get a `permission` event with the answer. If the user says no, your pages are removed and all functions return `permission_denied`.
+
+Use [`RequestPermission`](#requestpermission) if you want to ask at a better moment.
+
+### Lifetime
+
+- Pages live until you remove them or your plugin unloads. Browsingway cleans up after you.
+- Browsingway can be loaded, updated or unloaded at any time. Listen to these two channels (`GetIpcSubscriber<string, object>`):
+
+| Channel                 | Meaning                                                              |
+|-------------------------|----------------------------------------------------------------------|
+| `Browsingway.Ready`     | Browsingway was loaded. Create your pages now.                       |
+| `Browsingway.Disposing` | Browsingway gets unloaded. All your pages are gone.                  |
+
+At the start of your plugin, call `GetInfo` once: if it works, Browsingway is already there and `Ready` won't come.
+
+### Separation
+
+Cookies, logins and storage of your pages are shared between your own pages, but not with other plugins, the overlays or the browser of the user.
+
+## Compatibility
+
+- Within an API version things are only added. New fields are optional, leaving them out keeps the old behavior.
+- Ignore fields and events you don't know, both sides do that.
+- Check `features` from `GetInfo` instead of a version number if you need something that was added later.
+- Breaking changes get a new API version with new names (`Browsingway.V2...`). The old one keeps working next to it for a while.
 
 ## Functions
 
-### Browsingway.GetInfo
+### GetInfo
 
-Returns API version and permissions.
-
-**Response**:
-
-```json
-{
-  "apiVersion": 1,
-  "canCreateEphemeralOverlays": true,
-  "canAddOverlaysToConfig": true
-}
-```
-
-**Example**:
-
-```csharp
-var getInfo = PluginInterface.GetIpcSubscriber<string>("Browsingway.GetInfo");
-var json = getInfo.InvokeFunc();
-```
-
----
-
-### Browsingway.Overlay.Create
-
-Creates an ephemeral overlay that exists only for the current session. Not saved to config and removed when the plugin unloads.
-
-**Request**:
-
-| Field                | Type   | Required | Default | Description                                                                    |
-|----------------------|--------|----------|---------|--------------------------------------------------------------------------------|
-| `url`                | string | Yes      | -       | URL to load.                                                                   |
-| `screenPositionMode` | string | No       | System  | Sets how the window coordinates and sizes are interepreted. See remarks below. |
-| `x`                  | float  | No       | -       | Horizontal position. Can also be an offset (negative or positive).             |
-| `y`                  | float  | No       | -       | Vertical position. Can also be an offset (negative or positive).               |
-| `width`              | float  | No       | -       | Width.                                                                         |
-| `height`             | float  | No       | -       | Height.                                                                        |
-| `opacity`            | float  | No       | 100     | Opacity, 0-100.                                                                |
-| `zoom`               | float  | No       | 100     | Zoom level.                                                                    |
-| `muted`              | bool   | No       | false   | Mute audio.                                                                    |
-| `clickThrough`       | bool   | No       | false   | Ignore mouse and keyboard input.                                               | 
-| `customCss`          | string | No       |         | CSS to inject on page load.                                                    |
-| `customJs`           | string | No       |         | JavaScript to execute on page load.                                            |
-
-**Screen Position Modes**:
-
-- **System**: Dalamud's window coordinates.
-- **Fullscreen**: Position and size are ignored.
-
-The following modes use a percentage of the screen size (0-100%), starting from a mode specific anchor point:
-
-- **TopLeft**: Anchored to the top left corner of the screen.
-- **Top**: Anchored to the top center of the screen.
-- **TopRight**: Anchored to the top right corner of the screen.
-- **CenterLeft**: Anchored to the center left corner of the screen.
-- **Center**: Anchored to the center of the screen.
-- **CenterRight**: Anchored to the center right corner of the screen.
-- **BottomLeft**: Anchored to the bottom left corner of the screen.
-- **BottomCenter**: Anchored to the bottom center of the screen.
-- **BottomRight**: Anchored to the bottom right corner of the screen.
-
-**Response**:
+`Browsingway.GetInfo` - works without permission.
 
 ```json
 {
   "success": true,
-  "guid": "aaaaaaaa-bbbb-dddd-eeee-ffffffffffff"
+  "apiVersion": 1,
+  "pluginVersion": "2.0.0",
+  "features": ["page.draw", "page.texture", "page.input", "page.html", "page.folder", "page.window", "overlay.suggest"],
+  "permission": "undecided"
 }
 ```
 
-**Example**:
+`permission` is `undecided`, `granted` or `denied`.
 
-```csharp
-var create = PluginInterface.GetIpcSubscriber<string, string>("Browsingway.Overlay.Create");
-var request = JsonSerializer.Serialize(new {
-    url = "https://dalamud.dev",
-});
-var response = create.InvokeFunc(request);
-```
+### RequestPermission
 
----
+`Browsingway.RequestPermission` - asks the user, if they haven't decided yet. Returns the current `permission`, the answer arrives as a `Browsingway.Permission.{your internal name}` event: `{ "permission": "granted" }`.
 
-### Browsingway.Overlay.Remove
+### Page.Create
 
-Removes an ephemeral overlay.
+`Browsingway.Page.Create` - creates a page and returns its ID.
 
-**Request**:
+You need exactly one of these:
 
-| Field  | Type   | Required | Description                    |
-|--------|--------|----------|--------------------------------|
-| `guid` | string | Yes      | GUID of the overlay to remove. |
+| Field    | Type   | Description                                                                                             |
+|----------|--------|---------------------------------------------------------------------------------------------------------|
+| `url`    | string | An `http` or `https` address.                                                                           |
+| `html`   | string | The content itself, up to 1 MB.                                                                         |
+| `folder` | string | A directory with your own files, starts with its `index.html`. The page can't read anything outside.    |
 
-**Response**:
+Everything else is optional:
+
+| Field             | Type   | Default | Description                                                                            |
+|-------------------|--------|---------|----------------------------------------------------------------------------------------|
+| `name`            | string |         | Shown to the user, e.g. in the settings.                                               |
+| `width`, `height` | int    | 800x600 | Size in pixels, 1 to 8192. `Page.Draw` and `window` set it on their own.               |
+| `zoom`            | float  | 100     | Zoom in percent, 10 to 500.                                                            |
+| `framerate`       | int    | 60      | Maximum frames per second, 1 to 144.                                                   |
+| `muted`           | bool   | false   | Mutes the page.                                                                        |
+| `transparent`     | bool   | true    | Without it, pages that don't set a background are white, like in a normal browser.     |
+| `paused`          | bool   | false   | Stops painting. The page keeps running and can still play sound.                       |
+| `css`             | string |         | Added to every page that gets loaded.                                                  |
+| `js`              | string |         | Executed after every page was loaded.                                                  |
+| `window`          | object |         | Shows the page in a window of Browsingway, see below.                                  |
+
+**Answer:** `{ "success": true, "page": "5f0c..." }`
+
+#### window
+
+| Field             | Type   | Default | Description                                                                                             |
+|-------------------|--------|---------|---------------------------------------------------------------------------------------------------------|
+| `placement`       | string | `free`  | `free`: the user can move and resize it. `anchored`: at a fixed place. `fullscreen`: the whole screen.  |
+| `anchor`          | string | `center`| For `anchored`: `topLeft`, `top`, `topRight`, `left`, `center`, `right`, `bottomLeft`, `bottom`, `bottomRight`. |
+| `x`, `y`          | float  | 0       | `free`: first position in pixels. `anchored`: distance from the anchor in percent of the screen.        |
+| `width`, `height` | float  |         | `free`: first size in pixels. `anchored`: size in percent of the screen.                                |
+| `visible`         | bool   | true    | Hides the window. The page keeps running.                                                               |
+| `opacity`         | float  | 100     | 0 to 100.                                                                                               |
+| `locked`          | bool   | false   | The user can't move or resize it.                                                                       |
+| `clickThrough`    | bool   | false   | Mouse and keyboard go to the game.                                                                      |
+| `typeThrough`     | bool   | false   | Only the keyboard goes to the game.                                                                     |
+
+### Page.Update
+
+`Browsingway.Page.Update` - changes a page. Takes `page` and any field of `Page.Create`, fields you leave out stay as they are. `"window": null` removes the window.
 
 ```json
-{
-  "success": true
-}
+{ "page": "5f0c...", "url": "https://example.com", "muted": true, "window": { "visible": false } }
 ```
 
-**Example (C#)**:
+### Page.Action
 
-```csharp
-var remove = PluginInterface.GetIpcSubscriber<string, string>("Browsingway.Overlay.Remove");
-var request = JsonSerializer.Serialize(new { guid = "aaaaaaaa-bbbb-dddd-eeee-ffffffffffff" });
-var response = remove.InvokeFunc(request);
-```
+`Browsingway.Page.Action` - does something once.
 
----
-
-### Browsingway.Overlay.Control
-
-Controls an ephemeral overlay. Multiple actions can be performed at once, depending on which fields are set.
-
-**Request**:
-
-| Field           | Type   | Required | Description                     |
-|-----------------|--------|----------|---------------------------------|
-| `guid`          | string | Yes      | GUID of the overlay to control. |
-| `navigate`      | string | No       | Navigate to this Url.           |
-| `reload`        | bool   | No       | Reload the current page.        |
-| `injectCss`     | string | No       | Inject CSS into the page.       |
-| `executeJs`     | string | No       | Execute JavaScript in the page. |
-| `setVisibility` | string | No       | Set visibility: `hide`, `show`  | 
-
-**Response**:
+| `action`       | More fields       | Description                                                            |
+|----------------|-------------------|------------------------------------------------------------------------|
+| `reload`       | `ignoreCache`     | Loads the page again.                                                  |
+| `back`         |                   | Goes back in the history.                                              |
+| `forward`      |                   | Goes forward in the history.                                           |
+| `executeJs`    | `js`              | Executes JavaScript. Use messages if you need a result.                |
+| `postMessage`  | `message`         | Sends any JSON value to the page, see [messages](#messages).           |
+| `openDevTools` |                   | Opens the developer tools of Chromium.                                 |
 
 ```json
-{
-  "success": true
-}
+{ "page": "5f0c...", "action": "postMessage", "message": { "hp": 12345, "job": "WHM" } }
 ```
 
-**Examples**:
+### Page.Draw
 
-Navigate to URL:
+`Browsingway.Page.Draw` - draws the page at the cursor of the current ImGui window. Call it every frame while your window is visible.
+
+| Field             | Type  | Required | Default | Description                                           |
+|-------------------|-------|----------|---------|-------------------------------------------------------|
+| `page`            | string| Yes      |         |                                                       |
+| `width`, `height` | float | Yes      |         | Size in pixels. The page is resized to it.            |
+| `opacity`         | float | No       | 100     | 0 to 100.                                             |
+| `input`           | bool  | No       | true    | Forwards mouse and keyboard to the page.              |
+
+**Answer:** `{ "success": true, "drawn": true, "hovered": false, "focused": false }`
+
+- It always takes up its size in your layout, like `ImGui.Image`. `drawn` is false while there is no picture yet.
+- After a click into the page the keyboard goes to the page, until the user clicks somewhere else.
+- If you stop calling it, the page is not painted anymore, but keeps running.
+
+### Page.GetTexture
+
+`Browsingway.Page.GetTexture` - returns the current picture of a page.
+
+**Answer:** `{ "success": true, "texture": 140234567890, "width": 800, "height": 600 }`
+
+- `texture` is a pointer to an `ID3D11ShaderResourceView` of the game's device, which is also an `ImTextureID`. It is 0 while there is no picture yet.
+- **It is only valid for the current frame.** Ask again in the next one, never store it.
+- The format is BGRA with straight alpha, `ImGui.Image` and the draw list display it correctly.
 
 ```csharp
-var control = PluginInterface.GetIpcSubscriber<string, string>("Browsingway.Overlay.Control");
-var request = JsonSerializer.Serialize(new {
-    guid = "aaaaaaaa-bbbb-dddd-eeee-ffffffffffff",
-    navigate = "navigate",
-    value = "https://dalamud.dev"
-});
-var response = control.InvokeFunc(request);
+var texture = new ImTextureID((nint)(long)answer["texture"]!);
+ImGui.GetForegroundDrawList().AddImageQuad(texture, topLeft, topRight, bottomRight, bottomLeft);
 ```
 
-Set visibility:
+### Page.Input
+
+`Browsingway.Page.Input` - sends input to a page you draw on your own with `GetTexture`.
+
+| `type`       | More fields                                   | Description                                                                 |
+|--------------|-----------------------------------------------|-----------------------------------------------------------------------------|
+| `mouseMove`  | `x`, `y`                                      | Position in pixels of the texture.                                          |
+| `mouseDown`  | `x`, `y`, `button`, `clicks`                  | `button`: `left` (default), `right`, `middle`. `clicks`: 2 for a double click. |
+| `mouseUp`    | `x`, `y`, `button`                            |                                                                             |
+| `mouseWheel` | `x`, `y`, `deltaX`, `deltaY`                  | 1 is one step of the wheel.                                                 |
+| `mouseLeave` |                                               | The mouse is not over the page anymore.                                     |
+| `focus`      | `focused`                                     | The keyboard goes to the page while it is true.                             |
+| `text`       | `text`                                        | Types a text.                                                               |
+
+Held modifier keys are added automatically.
+
+### Page.Remove
+
+`Browsingway.Page.Remove` - removes a page. Takes `page`.
+
+### Overlay.Suggest
+
+`Browsingway.Overlay.Suggest` - suggests a permanent overlay to the user. Opens the settings with the new overlay filled in. The user can change it, and nothing is stored unless they save it.
+
+| Field             | Type     | Required | Description                                                                  |
+|-------------------|----------|----------|------------------------------------------------------------------------------|
+| `name`            | string   | Yes      | Name of the overlay.                                                         |
+| `url`             | string   | Yes      | An `http` or `https` address.                                                |
+| `zoom`, `framerate`, `muted`, `css`, `js`, `window` |  | No | Same as for `Page.Create`.                                       |
+| `visibility`      | string   | No       | `visible` (default), `hidden` or `disabled`, before the rules are applied.   |
+| `visibilityRules` | object[] | No       | Evaluated in order, later rules win. See below.                              |
+
+| Field of a rule | Type   | Required | Default | Description                                  |
+|-----------------|--------|----------|---------|----------------------------------------------|
+| `trigger`       | string | Yes      |         | `actAvailable`, `inCombat` or `inPvp`.       |
+| `action`        | string | Yes      |         | `show`, `hide`, `enable` or `disable`.       |
+| `enabled`       | bool   | No       | true    |                                              |
+| `negated`       | bool   | No       | false   | Applies if the trigger is **not** the case.  |
+| `delay`         | int    | No       | 0       | Seconds until the rule applies.              |
+
+The overlay belongs to the user afterwards, your plugin can't change or remove it.
+
+## Events
+
+Every page has its own channel `Browsingway.Page.Event.{page}`. Events arrive on the framework thread.
 
 ```csharp
-var control = PluginInterface.GetIpcSubscriber<string, string>("Browsingway.Overlay.Control");
-var request = JsonSerializer.Serialize(new {
-    guid = "aaaaaaaa-bbbb-dddd-eeee-ffffffffffff",
-    setVisibility = "hide"
-});
-var response = control.InvokeFunc(request);
+var events = PluginInterface.GetIpcSubscriber<string, object>($"Browsingway.Page.Event.{page}");
+events.Subscribe(json => { /* { "event": "message", ... } */ });
 ```
 
-Execute JavaScript:
+| `event`      | More fields                   | Description                                                                             |
+|--------------|-------------------------------|-----------------------------------------------------------------------------------------|
+| `loaded`     | `url`, `status`               | A page was loaded completely. `status` is the HTTP status.                              |
+| `loadFailed` | `url`, `reason`               | A page couldn't be loaded, e.g. `ERR_NAME_NOT_RESOLVED`.                                |
+| `address`    | `url`                         | The address changed.                                                                    |
+| `title`      | `title`                       | The title changed.                                                                      |
+| `cursor`     | `cursor`                      | The page wants another mouse cursor, as in CSS. Only needed with `GetTexture`.          |
+| `openWindow` | `url`                         | The user clicked a link that opens a new window. Nothing happens unless you handle it.  |
+| `message`    | `message`, `url`              | The page has sent a message.                                                            |
+| `restarted`  |                               | The render process has crashed. The page is loaded again, its state is lost.            |
+| `permission` | `permission`                  | The user has answered the question.                                                     |
 
-```csharp
-var control = PluginInterface.GetIpcSubscriber<string, string>("Browsingway.Overlay.Control");
-var request = JsonSerializer.Serialize(new {
-    guid = "aaaaaaaa-bbbb-dddd-eeee-ffffffffffff",
-    executeJs = "document.body.style.background = 'red';"
-});
-var response = control.InvokeFunc(request);
+## Messages
+
+Pages and plugins can send each other any JSON value, up to 1 MB.
+
+```js
+// Page -> plugin, arrives as the "message" event
+browsingway.postMessage({ clicked: "teleport", id: 42 });
+
+// Plugin -> page, sent with the "postMessage" action
+window.addEventListener("browsingway", e => console.log(e.detail));
 ```
 
----
+- Wait for `loaded` before you send the first message.
+- Only the page itself can send messages, embedded frames can't.
+- **Check `url` if your page can navigate to other websites:** they can send messages as well. Never execute something from a message without checking it.
 
-### Browsingway.Config.Add
+## Version history
 
-Adds a new overlay to the persistent configuration. When calling this function the user will be notified by opening the overlay settings and selecting the newly added overlay.
-
-**Request**:
-
-| Field                | Type     | Required | Default | Description                                                                                                    |
-|----------------------|----------|----------|---------|----------------------------------------------------------------------------------------------------------------|
-| `url`                | string   | Yes      | -       | URL to load.                                                                                                   |
-| `name`               | string   | Yes      | -       | A unique name for this overlay. If an overlay with this name already exists an error is returned.              |
-| `screenPositionMode` | string   | No       | System  | Sets how the window coordinates and sizes are interepreted. See remarks below.                                 |
-| `x`                  | float    | No       | -       | Horizontal position. Can also be an offset (negative or positive).                                             |
-| `y`                  | float    | No       | -       | Vertical position. Can also be an offset (negative or positive).                                               |
-| `width`              | float    | No       | -       | Width.                                                                                                         |
-| `height`             | float    | No       | -       | Height.                                                                                                        | 
-| `opacity`            | float    | No       | 100     | Opacity, 0-100.                                                                                                |
-| `zoom`               | float    | No       | 100     | Zoom level.                                                                                                    |
-| `muted`              | bool     | No       | false   | Mute audio.                                                                                                    |
-| `locked`             | bool     | No       | false   | Lock the overlay (can't be moved).                                                                             |
-| `typeThrough`        | bool     | No       | false   | Ignore keyboard input.                                                                                         |
-| `clickThrough`       | bool     | No       | false   | Ignore mouse and keyboard input (also means the overlay can't be moved).                                       | 
-| `baseVisibility`     | string   | No       | visible | Initial visibility (before rules are applied): `visible`, `hidden`, `disabled`.                                |
-| `visibilityRules`    | object[] | No       | -       | See remarks below for object definitions. The order in the array is the evaluation order of the rules as well. |
-| `customCss`          | string   | No       |         | CSS to inject on page load.                                                                                    |
-| `customJs`           | string   | No       |         | JavaScript to execute on page load.                                                                            |
-
-**Visibility Rules object definition**:
-
-| Field     | Type   | Required | Default | Description                                  |
-|-----------|--------|----------|---------|----------------------------------------------|
-| `trigger` | string | Yes      | -       | One of: `actAvailable`, `inCombat`, `inPvp`. |
-| `action`  | string | Yes      | -       | One of: `show`, `hide`, `disable`, `enable`. |
-| `enabled` | bool   | No       | false   | Enables this rule.                           |
-| `negated` | bool   | No       | false   | Negates this rule.                           |
-| `delay`   | int    | No       | 0       | Delay in seconds.                            |
-
-**Response**:
-
-```json
-{
-  "success": true
-}
-```
-
-**Example**:
-
-```csharp
-var add = PluginInterface.GetIpcSubscriber<string, string>("Browsingway.Config.Add");
-var request = JsonSerializer.Serialize(new {
-    name = "My_Overlay",
-    url = "https://dalamud.dev"
-});
-var response = add.InvokeFunc(request);
-```
-
----
-
-## Version History
-
-### API Version 1
+### API version 1
 
 - Initial release
