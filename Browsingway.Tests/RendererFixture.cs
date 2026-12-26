@@ -5,6 +5,7 @@ using Browsingway.UI;
 using Dalamud.Bindings.ImGui;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 namespace Browsingway.Tests;
 
@@ -22,7 +23,8 @@ public class UiCollection : ICollectionFixture<RendererFixture>
 /// </summary>
 public sealed class RendererFactAttribute : FactAttribute
 {
-	public RendererFactAttribute()
+	public RendererFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+		: base(sourceFilePath, sourceLineNumber)
 	{
 		Skip = SkipReason;
 	}
@@ -37,7 +39,8 @@ public sealed class RendererFactAttribute : FactAttribute
 /// </summary>
 public sealed class RendererTheoryAttribute : TheoryAttribute
 {
-	public RendererTheoryAttribute()
+	public RendererTheoryAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+		: base(sourceFilePath, sourceLineNumber)
 	{
 		Skip = RendererFactAttribute.SkipReason;
 	}

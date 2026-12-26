@@ -164,18 +164,33 @@ public sealed unsafe partial class BrowserWindowTests : UiTest
 	}
 
 	[RendererFact]
-	public void UnusableFaviconsAreSkipped()
+	public void UnusableFaviconsAreIgnored()
+	{
+		AddUnusableFavicons();
+		Server.Page("/icon", "<link rel='icon' href='/broken.png'><link rel='icon' href='/large.png'><title>icon</title>");
+
+		Open("/icon", "icon");
+		WaitUntil(() => Server.Hits("/broken.png") > 0 && Server.Hits("/large.png") > 0, "all favicons were tried");
+		Run(0.5);
+
+		Assert.Null(_window.ActiveTab.FaviconTexture);
+	}
+
+	[RendererFact]
+	public void UsableFaviconsAreFoundBetweenUnusableOnes()
+	{
+		// Chromium doesn't report them in a fixed order
+		AddUnusableFavicons();
+		Server.File("/good.png", "image/png", TestImages.Png);
+
+		AssertRedFavicon("<link rel='icon' href='/broken.png'><link rel='icon' href='/good.png'><link rel='icon' href='/large.png'>");
+	}
+
+	private void AddUnusableFavicons()
 	{
 		byte[] tooLarge = new byte[3 * 1024 * 1024];
 		TestImages.Png.CopyTo(tooLarge, 0);
-		Server.File("/broken.png", "image/png", "not an image"u8.ToArray())
-			.File("/large.png", "image/png", tooLarge)
-			.File("/good.png", "image/png", TestImages.Png);
-
-		AssertRedFavicon("<link rel='icon' href='/broken.png'><link rel='icon' href='/large.png'><link rel='icon' href='/good.png'>");
-
-		Assert.Equal(1, Server.Hits("/broken.png"));
-		Assert.Equal(1, Server.Hits("/large.png"));
+		Server.File("/broken.png", "image/png", "not an image"u8.ToArray()).File("/large.png", "image/png", tooLarge);
 	}
 
 	private void AssertRedFavicon(string links)
