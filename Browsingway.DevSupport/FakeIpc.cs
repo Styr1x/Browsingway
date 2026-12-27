@@ -15,6 +15,7 @@ internal sealed class FakeIpc
 	{
 		public Delegate? Func;
 		public Delegate? Subscriptions;
+		public readonly List<string> Subscribers = [];
 		public readonly ThreadLocal<IpcContext?> Context = new();
 	}
 
@@ -32,6 +33,12 @@ internal sealed class FakeIpc
 
 	public bool HasFunction(string name) => _channels.TryGetValue(name, out Channel? channel) && channel.Func != null;
 
+	/// <summary>
+	/// Channels a plugin still listens to.
+	/// </summary>
+	public string[] GetSubscribedChannels(string internalName) =>
+		_channels.Where(c => c.Value.Subscribers.Contains(internalName)).Select(c => c.Key).ToArray();
+
 	private object CreateGate(MethodInfo method, string name, IExposedPlugin plugin)
 	{
 		Channel channel = _channels.GetOrAdd(name, _ => new Channel());
@@ -40,8 +47,16 @@ internal sealed class FakeIpc
 			("UnregisterFunc", _ => channel.Func = null),
 			("GetContext", _ => channel.Context.Value),
 			("SendMessage", a => channel.Subscriptions?.DynamicInvoke(a)),
-			("Subscribe", a => channel.Subscriptions = Delegate.Combine(channel.Subscriptions, (Delegate)a[0]!)),
-			("Unsubscribe", a => channel.Subscriptions = Delegate.Remove(channel.Subscriptions, (Delegate)a[0]!)),
+			("Subscribe", a =>
+			{
+				channel.Subscribers.Add(plugin.InternalName);
+				return channel.Subscriptions = Delegate.Combine(channel.Subscriptions, (Delegate)a[0]!);
+			}),
+			("Unsubscribe", a =>
+			{
+				channel.Subscribers.Remove(plugin.InternalName);
+				return channel.Subscriptions = Delegate.Remove(channel.Subscriptions, (Delegate)a[0]!);
+			}),
 			("InvokeFunc", a =>
 			{
 				if (channel.Func == null) throw new IpcNotReadyError(name);

@@ -18,14 +18,16 @@ internal sealed class ControlPanel
 	private static readonly string[] ChromiumNoise = ["google_apis\\gcm", "external_registry_loader"];
 
 	private readonly FakeDalamud _dalamud;
+	private readonly PluginHost _plugins;
 	private readonly ConcurrentQueue<string> _log = new();
 	private string _command = "/bw ";
 	private string _chatMessage = "Look at https://github.com/Styr1x/Browsingway!";
 	private SeString? _lastChatMessage;
 
-	public ControlPanel(FakeDalamud dalamud)
+	public ControlPanel(FakeDalamud dalamud, PluginHost plugins)
 	{
 		_dalamud = dalamud;
+		_plugins = plugins;
 		_dalamud.LogWritten += line =>
 		{
 			if (ChromiumNoise.Any(line.Contains)) return;
@@ -44,6 +46,8 @@ internal sealed class ControlPanel
 		if (ImGui.Begin("Development"))
 		{
 			DrawGameState();
+			ImGui.Separator();
+			DrawPlugins();
 			ImGui.Separator();
 			DrawActions();
 			ImGui.Separator();
@@ -75,6 +79,21 @@ internal sealed class ControlPanel
 		ImGuiIOPtr io = ImGui.GetIO();
 		float scale = io.FontGlobalScale;
 		if (ImGui.SliderFloat("UI scale", ref scale, 0.5f, 3f, "%.2f")) io.FontGlobalScale = scale;
+	}
+
+	private void DrawPlugins()
+	{
+		bool isBrowsingwayEnabled = _plugins.IsBrowsingwayEnabled;
+		if (ImGui.Checkbox("Browsingway", ref isBrowsingwayEnabled)) _plugins.IsBrowsingwayEnabled = isBrowsingwayEnabled;
+		if (ImGui.IsItemHovered()) ImGui.SetTooltip("Loads or unloads the plugin");
+
+		ImGui.SameLine();
+		bool isDemoEnabled = _plugins.IsDemoEnabled;
+		if (ImGui.Checkbox("Demo", ref isDemoEnabled)) _plugins.IsDemoEnabled = isDemoEnabled;
+		if (ImGui.IsItemHovered()) ImGui.SetTooltip("Loads or unloads the plugin that uses the API");
+
+		ImGui.SameLine();
+		if (ImGui.Button("Open demo")) Run("/bwdemo");
 	}
 
 	private void DrawActions()

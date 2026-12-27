@@ -64,6 +64,26 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 	}
 
 	[RendererFact]
+	public void MovedWindowsComeBackAtTheSamePlace()
+	{
+		Ipc.Start();
+		Allow();
+		BrowsingwayPage page = _client.CreatePage(new PageOptions { Html = "", Window = new PageWindowOptions { X = 700, Y = 650, Width = 400, Height = 300 } });
+		page.Update(new PageOptions { Window = new PageWindowOptions { Placement = PageWindowPlacement.Anchored, Width = 30 } });
+		Run(0.1);
+		Services.Pages.WebPageOptions options = Assert.Single(Pages.Pages).Options;
+		Assert.True(options.Window is { Placement: Services.Pages.WindowPlacement.Anchored, X: null, Width: 30, Height: null });
+
+		Ipc.Dispose();
+		Pages.RemoveAll(PluginName);
+		Run(0.1);
+		Ipc = CreateService();
+		Ipc.Start();
+
+		Assert.Equal(options.Window, Assert.Single(Pages.Pages).Options.Window);
+	}
+
+	[RendererFact]
 	public void MessagesAreTyped()
 	{
 		Ipc.Start();

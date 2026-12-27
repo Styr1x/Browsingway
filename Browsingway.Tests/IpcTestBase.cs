@@ -86,7 +86,11 @@ public abstract class IpcTestBase : UiTest
 		DrawPos = ImGui.GetCursorScreenPos();
 		DrawContent?.Invoke();
 		ImGui.End();
+		DrawPageWindows();
+	}
 
+	protected void DrawPageWindows()
+	{
 		// Dalamud's window system needs services of a running game, this is the relevant part of it
 		foreach (PageWindow window in WindowSystem.Windows.OfType<PageWindow>().ToArray())
 		{

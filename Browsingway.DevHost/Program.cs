@@ -9,7 +9,7 @@ using TerraFX.Interop.DirectX;
 namespace Browsingway.DevHost;
 
 /// <summary>
-/// Runs the plugin in a normal window, without the game.
+/// Runs the plugin and its demo in a normal window, without the game.
 /// </summary>
 internal static unsafe class Program
 {
@@ -41,7 +41,8 @@ internal static unsafe class Program
 		dalamud.ConfigSaved += () => File.WriteAllText(ConfigFile, JsonConvert.SerializeObject(dalamud.SavedConfig, Formatting.Indented));
 		dalamud.LogWritten += Console.WriteLine;
 
-		ControlPanel panel = new(dalamud);
+		PluginHost plugins = new(dalamud);
+		ControlPanel panel = new(dalamud, plugins);
 		window.Attach(Path.Combine(_dataDir, "imgui.ini"), () =>
 		{
 			dalamud.Update();
@@ -56,7 +57,7 @@ internal static unsafe class Program
 		ImGui.GetIO().Fonts.Build();
 		window.RebuildFonts();
 
-		Plugin plugin = new(dalamud.Services.PluginInterface);
+		plugins.Update();
 		window.Show();
 		foreach (string command in args.Where(a => a.StartsWith('/')))
 		{
@@ -68,6 +69,7 @@ internal static unsafe class Program
 		while (!window.IsCloseRequested)
 		{
 			Application.DoEvents();
+			plugins.Update();
 			window.RenderFrame();
 
 			if (screenshot != null && stopwatch.Elapsed.TotalSeconds > 6)
@@ -77,7 +79,7 @@ internal static unsafe class Program
 			}
 		}
 
-		plugin.Dispose();
+		plugins.Dispose();
 	}
 
 	private static string? GetOption(string[] args, string name)

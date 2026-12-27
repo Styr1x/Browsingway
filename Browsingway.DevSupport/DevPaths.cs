@@ -7,6 +7,9 @@ public static class DevPaths
 	/// <summary>Build output of the plugin, contains the renderer.</summary>
 	public static string PluginDir { get; } = Path.Combine(FindSolutionDir(), "out");
 
+	/// <summary>Build output of the demo plugin, it is only built in debug builds.</summary>
+	public static string DemoDir { get; } = Path.Combine(FindSolutionDir(), "Browsingway.Demo", "bin", "x64", "Debug");
+
 	/// <summary>
 	/// Config directory of the installed plugin. Only used to read the CEF binaries, never write to it.
 	/// Can be changed with the environment variable BROWSINGWAY_CONFIG_DIR.

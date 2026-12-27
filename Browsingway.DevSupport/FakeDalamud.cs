@@ -97,9 +97,13 @@ internal sealed class FakeDalamud
 	/// <summary>
 	/// Creates the interface of another plugin, it can use the IPC functions of all plugins.
 	/// </summary>
-	public IDalamudPluginInterface CreatePluginInterface(string internalName, string name)
+	/// <param name="directory">Directory with the files of the plugin.</param>
+	public IDalamudPluginInterface CreatePluginInterface(string internalName, string name, string directory = "")
 	{
-		IDalamudPluginInterface pluginInterface = Fake.Create<IDalamudPluginInterface>(("get_InternalName", _ => internalName), ("get_UiBuilder", _ => UiBuilder));
+		IDalamudPluginInterface pluginInterface = Fake.Create<IDalamudPluginInterface>(
+			("get_InternalName", _ => internalName),
+			("get_UiBuilder", _ => UiBuilder),
+			("get_AssemblyLocation", _ => new FileInfo(Path.Combine(directory, $"{internalName}.dll"))));
 		Ipc.Attach(pluginInterface, internalName, name);
 		return pluginInterface;
 	}

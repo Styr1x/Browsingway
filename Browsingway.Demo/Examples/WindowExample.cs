@@ -39,9 +39,11 @@ internal sealed class WindowExample(BrowsingwayClient client) : IExample
 
 		if (hasMoved)
 		{
-			// The size is in percent of the screen if the window is anchored, otherwise in pixels
+			// Position and size are in percent of the screen if the window is anchored, otherwise in pixels
 			_window.Placement = isAnchored ? PageWindowPlacement.Anchored : PageWindowPlacement.Free;
 			_window.Anchor = PageWindowAnchor.Bottom;
+			_window.X = isAnchored ? 0 : 100;
+			_window.Y = isAnchored ? 0 : 650;
 			_window.Width = isAnchored ? 30 : 420;
 			_window.Height = isAnchored ? 10 : 140;
 		}

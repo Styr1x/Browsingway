@@ -365,6 +365,12 @@ public sealed class BrowsingwayPage : IDisposable
 		{
 			if (value is JsonObject window && _options[name] is JsonObject oldWindow)
 			{
+				if (window["placement"] is { } placement && (string?)placement != ((string?)oldWindow["placement"] ?? "free"))
+				{
+					// They have another unit now, Browsingway forgets them as well
+					foreach (string field in new[] { "x", "y", "width", "height" }) oldWindow.Remove(field);
+				}
+
 				foreach ((string windowField, JsonNode? windowValue) in window) oldWindow[windowField] = windowValue?.DeepClone();
 			}
 			else

@@ -9,6 +9,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Browsingway.DevSupport\Browsingway.DevSupport.csproj" />
+		<ProjectReference Include="..\Browsingway.Demo\Browsingway.Demo.csproj" />
 	</ItemGroup>
 
 </Project>

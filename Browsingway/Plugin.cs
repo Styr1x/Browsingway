@@ -71,6 +71,9 @@ public class Plugin : IDalamudPlugin
 
 	public void Dispose()
 	{
+		_services.PluginInterface.UiBuilder.Draw -= Render;
+		WndProcHandler.WndProcMessage -= OnWndProc;
+
 		_ipcService?.Dispose();
 		_permissionWindow?.Dispose();
 		_chatLinkHandler?.Dispose();

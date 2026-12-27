@@ -15,6 +15,8 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Browsingway.DevSupport\Browsingway.DevSupport.csproj" />
+		<!-- Contains its own copy of the client, like every other plugin -->
+		<ProjectReference Include="..\Browsingway.Demo\Browsingway.Demo.csproj" Aliases="demo" />
 	</ItemGroup>
 
 	<!-- Plugin authors copy this file, so it has to compile on its own -->
