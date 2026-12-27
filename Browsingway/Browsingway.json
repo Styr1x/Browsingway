@@ -1,8 +1,8 @@
 ﻿{
     "Name": "Browsingway",
     "Author": "Styr1x",
-    "Punchline": "Browser overlays rendered in-game.",
-    "Description": "Renders browser overlays in-game to enable playing in fullscreen (and G-SYNC) while having access to ACT overlays.\nUse the settings button below or the '/bw config' command to configure.\nBased on the BrowserHost plugin by ackwell.",
+    "Punchline": "Web pages in the game: overlays, videos, guides or any other website.",
+    "Description": "Shows web pages in the game, so you can play in fullscreen (and G-SYNC) and still see your overlays.\n\n- Overlays with their own position, size, zoom, opacity and framerate\n- Browser window with tabs\n- Rules to show or hide overlays in combat, in PvP or while ACT is running\n\nUse the settings button below or '/bw config' to add overlays, and '/bw browser' to open the browser. Chromium gets downloaded once after the installation, about 200 MB.",
     "RepoUrl": "https://github.com/Styr1x/Browsingway",
     "Tags": [
         "framework",
@@ -11,9 +11,10 @@
         "overlay",
         "chromium",
         "act",
+        "iinact",
         "youtube",
         "website",
         "video"
     ],
-    "Changelog": "- Api 15\n"
+    "Changelog": "2.0 is an extensive rewrite. Your overlays are kept, but you can't go back to 1.x without a backup of the settings.\n\nNew:\n- Browser window with tabs ('/bw browser')\n- Visibility rules, fixed positions with a preview, custom JavaScript\n- Links in the chat can be opened with a click (off by default)\n- API for other plugins\n\nSecurity:\n- Updated Chromium to 158, it runs with reduced rights now\n- The browser window can be limited to sites that you allow\n\nFixed:\n- Muted overlays, click-through with Windows scaling, several games at the same time, crash on exit\n- Colors of half transparent overlays, they look brighter than before\n"
 }
