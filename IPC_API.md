@@ -1,12 +1,22 @@
 # Browsingway IPC API
 
-> **Draft for API version 1. Not implemented yet, everything can still change.**
+> **API version 1, part of Browsingway 2.0. Until 2.0 is released it can still change.**
 
 With this API other Dalamud plugins can render web content with Browsingway: inside of their own ImGui windows, freely on the screen, or in a window managed by Browsingway.
 
 ## Quick start
 
-Copy `BrowsingwayClient.cs` into your plugin, it wraps everything below. Without it, showing a web page in your own window looks like this:
+Copy [`BrowsingwayClient.cs`](Browsingway.Client/BrowsingwayClient.cs) into your plugin, it wraps everything below. Your pages then also survive an update of Browsingway:
+
+```csharp
+client = new BrowsingwayClient(PluginInterface, Framework, Log);
+page = client.CreatePage(new PageOptions { Url = "https://dalamud.dev" });
+
+// Every frame, inside of your ImGui window
+page.Draw(new Vector2(800, 600));
+```
+
+Without it, the same looks like this:
 
 ```csharp
 var create = PluginInterface.GetIpcSubscriber<string, string>("Browsingway.Page.Create");
@@ -32,11 +42,16 @@ A **page** is a web page that belongs to your plugin. There are three ways to sh
 | [`Page.GetTexture`](#pagegettexture)  | Full control: any shape, any place, several times. You send the input.    |
 | [`window`](#window) option            | A window managed by Browsingway, like the overlays of the user.           |
 
+### Pixels
+
+All sizes and positions are real pixels of the screen, like in ImGui. Pages follow the scale of Windows on top of that: with 150%, a page with a width of 900 pixels has 600 CSS pixels. Use `zoom` if you want something else.
+
 ### Calling functions
 
 - Every function takes one JSON object as a string and returns one as a string: `GetIpcSubscriber<string, string>`. Send `{}` if you have nothing to say.
 - Call them from the framework or the draw thread. They return immediately, results of slow things arrive as [events](#events).
-- If Browsingway is not installed or not loaded, Dalamud throws `IpcNotReadyError`.
+- `GetInfo` can be called from every thread, so you can use it in the constructor of your plugin.
+- If Browsingway is not installed, not loaded or still downloads Chromium, Dalamud throws `IpcNotReadyError`.
 
 ### Answers
 
@@ -61,6 +76,8 @@ A **page** is a web page that belongs to your plugin. There are three ways to sh
 | `permission_denied` | The user doesn't allow your plugin to show web content.              |
 | `limit_reached`     | Too many pages. The limit is 20 per plugin.                          |
 | `wrong_thread`      | Called from another thread than the framework or draw thread.        |
+| `not_drawing`       | `Page.Draw` was called while ImGui doesn't draw.                     |
+| `internal_error`    | A bug in Browsingway, the details are in the log of Dalamud.         |
 
 ### Permission
 
@@ -70,7 +87,7 @@ The user is asked once per plugin whether it may show web content, and can chang
 - Until it is answered your pages exist, but stay empty. You can already use all functions.
 - You get a `permission` event with the answer. If the user says no, your pages are removed and all functions return `permission_denied`.
 
-Use [`RequestPermission`](#requestpermission) if you want to ask at a better moment.
+Use [`RequestPermission`](#requestpermission) if you want to ask at a better moment. If the user closes the question without an answer, only `RequestPermission` asks again before the next start of the game.
 
 ### Lifetime
 
@@ -82,7 +99,7 @@ Use [`RequestPermission`](#requestpermission) if you want to ask at a better mom
 | `Browsingway.Ready`     | Browsingway was loaded. Create your pages now.                       |
 | `Browsingway.Disposing` | Browsingway gets unloaded. All your pages are gone.                  |
 
-At the start of your plugin, call `GetInfo` once: if it works, Browsingway is already there and `Ready` won't come.
+At the start of your plugin, call `GetInfo` once: if it works, Browsingway is already there and `Ready` won't come. `Ready` arrives on the framework thread, `Disposing` can arrive on another one.
 
 ### Separation
 
@@ -133,8 +150,8 @@ Everything else is optional:
 
 | Field             | Type   | Default | Description                                                                            |
 |-------------------|--------|---------|----------------------------------------------------------------------------------------|
-| `name`            | string |         | Shown to the user, e.g. in the settings.                                               |
-| `width`, `height` | int    | 800x600 | Size in pixels, 1 to 8192. `Page.Draw` and `window` set it on their own.               |
+| `name`            | string |         | Identifies the page. The position of its window is only remembered with a unique name. |
+| `width`, `height` | int    | 800x600 | Size in pixels, 1 to 8192. `Page.Draw` and `window` set it, a visible window wins.     |
 | `zoom`            | float  | 100     | Zoom in percent, 10 to 500.                                                            |
 | `framerate`       | int    | 60      | Maximum frames per second, 1 to 144.                                                   |
 | `muted`           | bool   | false   | Mutes the page.                                                                        |
@@ -153,7 +170,7 @@ Everything else is optional:
 | `placement`       | string | `free`  | `free`: the user can move and resize it. `anchored`: at a fixed place. `fullscreen`: the whole screen.  |
 | `anchor`          | string | `center`| For `anchored`: `topLeft`, `top`, `topRight`, `left`, `center`, `right`, `bottomLeft`, `bottom`, `bottomRight`. |
 | `x`, `y`          | float  | 0       | `free`: first position in pixels. `anchored`: distance from the anchor in percent of the screen.        |
-| `width`, `height` | float  |         | `free`: first size in pixels. `anchored`: size in percent of the screen.                                |
+| `width`, `height` | float  |         | `free`: first size in pixels, default is the size of the page. `anchored`: 1 to 100 percent of the screen, default 50. |
 | `visible`         | bool   | true    | Hides the window. The page keeps running.                                                               |
 | `opacity`         | float  | 100     | 0 to 100.                                                                                               |
 | `locked`          | bool   | false   | The user can't move or resize it.                                                                       |
@@ -224,7 +241,7 @@ ImGui.GetForegroundDrawList().AddImageQuad(texture, topLeft, topRight, bottomRig
 | `type`       | More fields                                   | Description                                                                 |
 |--------------|-----------------------------------------------|-----------------------------------------------------------------------------|
 | `mouseMove`  | `x`, `y`                                      | Position in pixels of the texture.                                          |
-| `mouseDown`  | `x`, `y`, `button`, `clicks`                  | `button`: `left` (default), `right`, `middle`. `clicks`: 2 for a double click. |
+| `mouseDown`  | `x`, `y`, `button`, `clicks`                  | `button`: `left` (default), `right`, `middle`. `clicks`: 2 for the second click of a double click. |
 | `mouseUp`    | `x`, `y`, `button`                            |                                                                             |
 | `mouseWheel` | `x`, `y`, `deltaX`, `deltaY`                  | 1 is one step of the wheel.                                                 |
 | `mouseLeave` |                                               | The mouse is not over the page anymore.                                     |
@@ -239,13 +256,13 @@ Held modifier keys are added automatically.
 
 ### Overlay.Suggest
 
-`Browsingway.Overlay.Suggest` - suggests a permanent overlay to the user. Opens the settings with the new overlay filled in. The user can change it, and nothing is stored unless they save it.
+`Browsingway.Overlay.Suggest` - suggests a permanent overlay to the user. Opens the settings with the new overlay filled in. The user can change it, and nothing is stored unless they save it. That's why it also works before the user has answered the question for the permission.
 
 | Field             | Type     | Required | Description                                                                  |
 |-------------------|----------|----------|------------------------------------------------------------------------------|
 | `name`            | string   | Yes      | Name of the overlay.                                                         |
 | `url`             | string   | Yes      | An `http` or `https` address.                                                |
-| `zoom`, `framerate`, `muted`, `css`, `js`, `window` |  | No | Same as for `Page.Create`.                                       |
+| `zoom`, `framerate`, `muted`, `css`, `js`, `window` |  | No | Same as for `Page.Create`. Position and size only work for `anchored`. |
 | `visibility`      | string   | No       | `visible` (default), `hidden` or `disabled`, before the rules are applied.   |
 | `visibilityRules` | object[] | No       | Evaluated in order, later rules win. See below.                              |
 

@@ -37,6 +37,8 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 	private readonly OverlaySettingsTab _overlayTab;
 	private readonly ISharedImmediateTexture? _warningTexture;
 	private readonly AllowedSites _allowedSites;
+	private readonly PluginPermissions _permissions;
+	private bool _selectOverlaysTab;
 
 	// Layout constants
 	private static float SidebarWidth => 120f * ImGuiHelpers.GlobalScale;
@@ -47,7 +49,8 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 		Configuration config,
 		Func<bool> getActAvailable,
 		string pluginDir,
-		AllowedSites allowedSites)
+		AllowedSites allowedSites,
+		PluginPermissions permissions)
 		: base("Browsingway Settings###BrowsingwaySettings")
 	{
 		_services = services;
@@ -64,9 +67,11 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 		_version = assembly.GetName().Version?.ToString(3) ?? "1.0.0";
 
 		// Initialize tabs
-		_generalTab = new GeneralSettingsTab(_config);
+		_generalTab = new GeneralSettingsTab(_config, permissions);
 		_allowedSites = allowedSites;
 		_allowedSites.SiteAdded += _generalTab.OnSiteAllowed;
+		_permissions = permissions;
+		_permissions.Changed += _generalTab.OnPermissionChanged;
 		_overlayTab = new OverlaySettingsTab(_config, _overlayManager, _getActAvailable, _warningTexture);
 
 		SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(600, 400), MaximumSize = new Vector2(1200, 800) };
@@ -78,9 +83,21 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 	{
 		_services.PluginInterface.UiBuilder.OpenConfigUi -= Open;
 		_allowedSites.SiteAdded -= _generalTab.OnSiteAllowed;
+		_permissions.Changed -= _generalTab.OnPermissionChanged;
 	}
 
 	public void Open() => IsOpen = true;
+
+	/// <summary>
+	/// Shows a new overlay that another plugin suggests. It is only stored if the user saves it.
+	/// </summary>
+	public void SuggestOverlay(OverlayConfiguration overlay, string pluginName)
+	{
+		_overlayTab.AddSuggestion(overlay, pluginName);
+		_selectOverlaysTab = true;
+		IsOpen = true;
+		BringToFront();
+	}
 
 	public override void OnClose()
 	{
@@ -168,7 +185,9 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 				ImGui.EndTabItem();
 			}
 
-			if (ImGui.BeginTabItem("Overlays"))
+			ImGuiTabItemFlags flags = _selectOverlaysTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+			_selectOverlaysTab = false;
+			if (ImGui.BeginTabItem("Overlays", flags))
 			{
 				_currentTab = MainTab.Overlays;
 				ImGui.EndTabItem();

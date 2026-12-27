@@ -1,4 +1,5 @@
 using Browsingway.Common;
+using Browsingway.Services;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
@@ -12,6 +13,7 @@ internal class GeneralSettingsTab
 	private const string ChatLinkWarningPopup = "Open links from chat?";
 
 	private readonly Configuration _config;
+	private readonly PluginPermissions _permissions;
 
 	// Edit state, _config is not modified until ApplyChanges
 	private RenderingBackend _backend;
@@ -20,12 +22,12 @@ internal class GeneralSettingsTab
 	internal readonly List<string> _allowedSites = [];
 	private string _newSite = "";
 	internal string _browserStartPage = "";
-	private bool _allowEphemeralWindows;
-	private bool _allowConfigChanges;
+	internal readonly Dictionary<string, bool> _pluginPermissions = [];
 
-	public GeneralSettingsTab(Configuration config)
+	public GeneralSettingsTab(Configuration config, PluginPermissions permissions)
 	{
 		_config = config;
+		_permissions = permissions;
 		RevertChanges();
 	}
 
@@ -36,8 +38,7 @@ internal class GeneralSettingsTab
 			|| _browserStartPage != _config.BrowserStartPage
 			|| _onlyAllowedSites != _config.OnlyAllowedSites
 			|| !_allowedSites.SequenceEqual(_config.AllowedSites)
-			|| _allowEphemeralWindows != _config.AllowEphemeralWindows
-			|| _allowConfigChanges != _config.AllowConfigChanges;
+			|| _config.PluginPermissions.Exists(p => _pluginPermissions[p.InternalName] != p.IsAllowed);
 	}
 
 	public void ApplyChanges()
@@ -48,8 +49,10 @@ internal class GeneralSettingsTab
 		_config.OnlyAllowedSites = _onlyAllowedSites;
 		_config.AllowedSites.Clear();
 		_config.AllowedSites.AddRange(_allowedSites);
-		_config.AllowEphemeralWindows = _allowEphemeralWindows;
-		_config.AllowConfigChanges = _allowConfigChanges;
+		foreach (PluginPermission permission in _config.PluginPermissions.ToArray())
+		{
+			_permissions.Set(new CallingPlugin(permission.InternalName, permission.Name), _pluginPermissions[permission.InternalName]);
+		}
 	}
 
 	public void RevertChanges()
@@ -60,8 +63,11 @@ internal class GeneralSettingsTab
 		_onlyAllowedSites = _config.OnlyAllowedSites;
 		_allowedSites.Clear();
 		_allowedSites.AddRange(_config.AllowedSites);
-		_allowEphemeralWindows = _config.AllowEphemeralWindows;
-		_allowConfigChanges = _config.AllowConfigChanges;
+		_pluginPermissions.Clear();
+		foreach (PluginPermission permission in _config.PluginPermissions)
+		{
+			_pluginPermissions[permission.InternalName] = permission.IsAllowed;
+		}
 	}
 
 	/// <summary>
@@ -70,6 +76,14 @@ internal class GeneralSettingsTab
 	public void OnSiteAllowed(string site)
 	{
 		if (!_allowedSites.Contains(site)) _allowedSites.Add(site);
+	}
+
+	/// <summary>
+	/// Called when the user has answered the question of a plugin. Pending edits are kept.
+	/// </summary>
+	public void OnPermissionChanged(string internalName)
+	{
+		_pluginPermissions[internalName] = _permissions.Get(internalName) == PermissionState.Granted;
 	}
 
 	public void Draw()
@@ -122,16 +136,15 @@ internal class GeneralSettingsTab
 		ImGuiHelpers.ScaledDummy(10);
 		ImGui.Unindent();
 
-		// IPC Settings
+		// Other plugins
 		ImGui.Separator();
-		ImGui.TextColored(new Vector4(0.4f, 0.8f, 1f, 1f), "IPC");
+		ImGui.TextColored(new Vector4(0.4f, 0.8f, 1f, 1f), "Plugins");
 		ImGui.Spacing();
 
 		ImGui.Indent();
 		ImGuiHelpers.ScaledDummy(5);
 
-		ImGui.Checkbox("Allow ephemeral window creation", ref _allowEphemeralWindows);
-		ImGui.Checkbox("Allow configuration changes", ref _allowConfigChanges);
+		DrawPluginPermissions();
 
 		ImGuiHelpers.ScaledDummy(10);
 		ImGui.Unindent();
@@ -163,6 +176,25 @@ internal class GeneralSettingsTab
 			"Boolean values: on, off, toggle");
 
 		ImGui.Unindent();
+	}
+
+	private void DrawPluginPermissions()
+	{
+		if (_config.PluginPermissions.Count == 0)
+		{
+			ImGui.TextDisabled("No other plugin has asked to show web content yet.");
+			return;
+		}
+
+		ImGui.Text("These plugins may show web content:");
+		foreach (PluginPermission permission in _config.PluginPermissions)
+		{
+			bool isAllowed = _pluginPermissions[permission.InternalName];
+			if (ImGui.Checkbox($"{permission.Name}##{permission.InternalName}", ref isAllowed))
+			{
+				_pluginPermissions[permission.InternalName] = isAllowed;
+			}
+		}
 	}
 
 	private void DrawChatLinks()

@@ -1,3 +1,4 @@
+using Browsingway.Services;
 using Browsingway.UI.Windows.SettingsTabs;
 using Dalamud.Bindings.ImGui;
 using System.Numerics;
@@ -48,7 +49,7 @@ public class SettingsUiTests
 	[Fact]
 	public void GeneralTabStaysCleanWhenDrawn()
 	{
-		GeneralSettingsTab general = new(_config);
+		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }));
 		for (int i = 0; i < 3; i++) Frame(general.Draw);
 
 		Assert.False(general.IsDirty());
@@ -58,7 +59,7 @@ public class SettingsUiTests
 	public void EnablingChatLinksNeedsAConfirmation()
 	{
 		_config.OpenLinksFromChat = false;
-		GeneralSettingsTab general = new(_config);
+		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }));
 
 		ClickChatLinks(general);
 		ImGuiWindowPtr warning = ImGuiP.FindWindowByName("Open links from chat?");

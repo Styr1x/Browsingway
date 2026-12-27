@@ -33,8 +33,9 @@ internal class OverlayWindow : Window, IDisposable
 	private bool _windowFocused;
 	private BaseVisibility _computedVisibility;
 
-	public OverlayWindow(ServiceContainer services, RenderProcessManager renderProcessManager, OverlayConfiguration overlayConfig, string pluginDir, Action? onSizeChanged = null)
-		: base($"{overlayConfig.Name}###{overlayConfig.Guid}",
+	public OverlayWindow(ServiceContainer services, RenderProcessManager renderProcessManager, OverlayConfiguration overlayConfig, string pluginDir, Action? onSizeChanged = null,
+		string? windowId = null)
+		: base($"{overlayConfig.Name}###{windowId ?? overlayConfig.Guid.ToString()}",
 			ImGuiWindowFlags.NoTitleBar
 			| ImGuiWindowFlags.NoCollapse
 			| ImGuiWindowFlags.NoScrollbar
@@ -45,11 +46,7 @@ internal class OverlayWindow : Window, IDisposable
 		_services = services;
 		_renderProcessManager = renderProcessManager;
 		_onSizeChanged = onSizeChanged;
-		_renderProcessManager.Crashed += (_, _) =>
-		{
-			_size = Vector2.Zero;
-			_hasRenderError = true;
-		};
+		_renderProcessManager.Crashed += OnRendererCrashed;
 
 		_overlayConfig = overlayConfig;
 		_texErrorIcon = _services.TextureProvider.GetFromFile(Path.Combine(pluginDir, "dead.png"));
@@ -88,8 +85,15 @@ internal class OverlayWindow : Window, IDisposable
 		_onSizeChanged?.Invoke();
 	}
 
+	private void OnRendererCrashed(object? sender, EventArgs e)
+	{
+		_size = Vector2.Zero;
+		_hasRenderError = true;
+	}
+
 	public void Dispose()
 	{
+		_renderProcessManager.Crashed -= OnRendererCrashed;
 		_textureHandler?.Dispose();
 		// Overlay removal is handled by sync - when overlay is removed from manager,
 		// next sync will not include it, and renderer will remove it

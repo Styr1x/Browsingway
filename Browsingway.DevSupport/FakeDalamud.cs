@@ -27,10 +27,12 @@ internal sealed class FakeDalamud
 	private readonly Dictionary<uint, Action<uint, SeString>> _linkHandlers = [];
 	private readonly IFramework _framework;
 	private int _livingTextures;
+	private int _frameworkThread = Environment.CurrentManagedThreadId;
 
 	public FakeDalamud(nint device = 0, nint windowHandle = 0)
 	{
 		_framework = Fake.Create<IFramework>(
+			("get_IsInFrameworkUpdateThread", _ => Environment.CurrentManagedThreadId == _frameworkThread),
 			("RunOnFrameworkThread", a =>
 			{
 				_frameworkQueue.Enqueue((Action)a[0]!);
@@ -42,8 +44,6 @@ internal sealed class FakeDalamud
 			("get_DeviceHandle", _ => device),
 			("get_WindowHandlePtr", _ => windowHandle),
 			("get_IconFontHandle", _ => iconFont));
-
-		ICallGateSubscriber<bool> actListening = Fake.Create<ICallGateSubscriber<bool>>(("InvokeFunc", _ => IsActRunning));
 
 		Services = new ServiceContainer
 		{
@@ -57,7 +57,6 @@ internal sealed class FakeDalamud
 				("get_AssemblyLocation", _ => new FileInfo(Path.Combine(DevPaths.PluginDir, "Browsingway.dll"))),
 				("GetPluginConfigDirectory", _ => ConfigDirectory),
 				("Create", _ => Services),
-				("GetIpcSubscriber", _ => actListening),
 				("GetPluginConfig", _ => SavedConfig),
 				("SavePluginConfig", a =>
 				{
@@ -89,6 +88,30 @@ internal sealed class FakeDalamud
 				("AddHandler", a => _commands.TryAdd((string)a[0]!, (CommandInfo)a[1]!)),
 				("RemoveHandler", a => _commands.Remove((string)a[0]!)))
 		};
+		Ipc.Attach(Services.PluginInterface, "Browsingway", "Browsingway");
+		CreatePluginInterface("IINACT", "IINACT").GetIpcProvider<bool>("IINACT.Server.Listening").RegisterFunc(() => IsActRunning);
+	}
+
+	public FakeIpc Ipc { get; } = new();
+
+	/// <summary>
+	/// Creates the interface of another plugin, it can use the IPC functions of all plugins.
+	/// </summary>
+	public IDalamudPluginInterface CreatePluginInterface(string internalName, string name)
+	{
+		IDalamudPluginInterface pluginInterface = Fake.Create<IDalamudPluginInterface>(("get_InternalName", _ => internalName), ("get_UiBuilder", _ => UiBuilder));
+		Ipc.Attach(pluginInterface, internalName, name);
+		return pluginInterface;
+	}
+
+	/// <summary>
+	/// Tells our plugin that something happened to another plugin.
+	/// </summary>
+	public void ReportPluginChange(PluginListInvalidationKind kind, string internalName)
+	{
+		Fake.Raise(Services.PluginInterface, "ActivePluginsChanged", Fake.Create<IActivePluginsChangedEventArgs>(
+			("get_Kind", _ => kind),
+			("get_AffectedInternalNames", _ => new[] { internalName })));
 	}
 
 	public ServiceContainer Services { get; }
@@ -121,6 +144,7 @@ internal sealed class FakeDalamud
 	/// </summary>
 	public void Update()
 	{
+		_frameworkThread = Environment.CurrentManagedThreadId;
 		while (_frameworkQueue.TryDequeue(out Action? action))
 		{
 			action();

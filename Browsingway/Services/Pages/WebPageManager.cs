@@ -1,7 +1,9 @@
 using Browsingway.Common.Ipc;
 using Browsingway.Interop;
 using Browsingway.UI;
+using Browsingway.UI.Windows;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
 using System.Text.Json.Nodes;
 using TerraFX.Interop.Windows;
@@ -16,16 +18,26 @@ internal sealed class WebPageManager : IDisposable
 	private readonly ServiceContainer _services;
 	private readonly RenderProcessManager _renderProcessManager;
 	private readonly OverlayManager _overlayManager;
+	private readonly WindowSystem _windowSystem;
+	private readonly string _pluginDir;
+	private readonly Func<string, bool> _isAllowed;
 	private readonly Dictionary<Guid, WebPage> _pages = [];
-	private readonly List<(int Frame, ImGuiSharedTexture Texture)> _texturesOfClosedPages = [];
+
+	// The current frame may still contain their textures
+	private readonly List<(int Frame, IDisposable Object)> _closedObjects = [];
 	private volatile int _renderer;
 
-	public WebPageManager(ServiceContainer services, RenderProcessManager renderProcessManager, OverlayManager overlayManager)
+	/// <param name="isAllowed">Pages of plugins that are not allowed (yet) stay empty.</param>
+	public WebPageManager(ServiceContainer services, RenderProcessManager renderProcessManager, OverlayManager overlayManager, WindowSystem windowSystem,
+		string pluginDir, Func<string, bool> isAllowed)
 	{
 		_services = services;
 		_renderProcessManager = renderProcessManager;
 		_overlayManager = overlayManager;
-		_overlayManager.GetPageStates = () => _pages.Values.Select(p => p.GetState(_renderer));
+		_windowSystem = windowSystem;
+		_pluginDir = pluginDir;
+		_isAllowed = isAllowed;
+		_overlayManager.GetPageStates = () => _pages.Values.Where(p => _isAllowed(p.Owner)).Select(p => p.GetState(_renderer));
 		_services.Framework.Update += OnFrameworkUpdate;
 		_renderProcessManager.Crashed += OnRendererCrashed;
 
@@ -53,22 +65,88 @@ internal sealed class WebPageManager : IDisposable
 			_renderProcessManager.Rpc.PageEvent -= OnPageEvent;
 		}
 
-		foreach ((_, ImGuiSharedTexture texture) in _pages.Values.SelectMany(p => p.Close()).Concat(_texturesOfClosedPages))
+		foreach (WebPage page in _pages.Values.ToArray())
 		{
-			texture.Dispose();
+			Remove(page);
 		}
 
-		_pages.Clear();
-		_texturesOfClosedPages.Clear();
+		foreach ((_, IDisposable closedObject) in _closedObjects)
+		{
+			closedObject.Dispose();
+		}
+
+		_closedObjects.Clear();
 	}
 
 	/// <param name="owner">Internal name of the plugin, its pages share cookies and storage.</param>
 	public WebPage Create(string owner, WebPageOptions options)
 	{
-		WebPage page = new(_services, _renderProcessManager, owner, options, _overlayManager.RequestSync);
+		WebPage page = new(_services, _renderProcessManager, owner, options, () =>
+		{
+			// The renderer doesn't know the page until then
+			if (_isAllowed(owner)) _overlayManager.RequestSync();
+		});
 		_pages.Add(page.Id, page);
+		UpdateWindow(page);
 		_overlayManager.RequestSync();
 		return page;
+	}
+
+	public void Update(WebPage page, WebPageOptions options)
+	{
+		page.Update(options);
+		UpdateWindow(page);
+
+		// The window decides about the size
+		page.OnWindowResized();
+	}
+
+	/// <summary>
+	/// Has to be called when the user has allowed a plugin to show web content.
+	/// </summary>
+	public void OnAllowed(string owner)
+	{
+		foreach (WebPage page in _pages.Values.Where(p => p.Owner == owner))
+		{
+			UpdateWindow(page);
+		}
+
+		_overlayManager.RequestSync();
+	}
+
+	private void UpdateWindow(WebPage page)
+	{
+		if (page.Options.Window is not { } options || !_isAllowed(page.Owner))
+		{
+			CloseWindow(page);
+			return;
+		}
+
+		if (page.Window != null)
+		{
+			page.Window.Apply(options);
+			return;
+		}
+
+		// The ID of the page is different every time, ImGui could never find the saved position again
+		string? windowId = $"BrowsingwayPage-{page.Owner}-{page.Options.Name}";
+		if (page.Options.Name.Length == 0 || _pages.Values.Any(p => p.Window?.WindowId == windowId))
+		{
+			windowId = null;
+		}
+
+		PageWindow window = new(_services, _renderProcessManager, page, options, _pluginDir, windowId);
+		_windowSystem.AddWindow(window);
+		page.SetWindow(window);
+	}
+
+	private void CloseWindow(WebPage page)
+	{
+		if (page.Window is not { } window) return;
+
+		page.SetWindow(null);
+		_windowSystem.RemoveWindow(window);
+		_closedObjects.Add((ImGui.GetFrameCount(), window));
 	}
 
 	public WebPage? Find(Guid id) => _pages.GetValueOrDefault(id);
@@ -77,7 +155,8 @@ internal sealed class WebPageManager : IDisposable
 	{
 		if (_pages.Remove(page.Id))
 		{
-			_texturesOfClosedPages.AddRange(page.Close());
+			CloseWindow(page);
+			_closedObjects.AddRange(page.Close().Select(t => (t.Frame, (IDisposable)t.Texture)));
 			_overlayManager.RequestSync();
 		}
 	}
@@ -111,10 +190,10 @@ internal sealed class WebPageManager : IDisposable
 			page.Tick();
 		}
 
-		_texturesOfClosedPages.RemoveAll(old =>
+		_closedObjects.RemoveAll(old =>
 		{
-			bool isUnused = ImGui.GetFrameCount() - old.Frame > 3;
-			if (isUnused) old.Texture.Dispose();
+			bool isUnused = ImGui.GetFrameCount() - old.Frame > WebPage.FramesUntilTextureDisposal;
+			if (isUnused) old.Object.Dispose();
 			return isUnused;
 		});
 	}

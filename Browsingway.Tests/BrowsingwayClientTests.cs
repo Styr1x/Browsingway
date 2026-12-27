@@ -1,0 +1,169 @@
+using Browsingway.Services;
+using BrowsingwayApi;
+using System.Numerics;
+using System.Text.Json.Nodes;
+
+namespace Browsingway.Tests;
+
+/// <summary>
+/// The file that plugin authors copy.
+/// </summary>
+public sealed class BrowsingwayClientTests : IpcTestBase
+{
+	private const string Echo = "<title>Echo</title><body style='margin: 0; background: white; height: 600px'>text<script>addEventListener('browsingway', e => browsingway.postMessage(e.detail))</script>";
+
+	private readonly BrowsingwayClient _client;
+
+	public BrowsingwayClientTests(RendererFixture fixture) : base(fixture)
+	{
+		_client = new BrowsingwayClient(Dalamud.CreatePluginInterface(PluginName, "Test Plugin"), Dalamud.Services.Framework, Dalamud.Services.PluginLog);
+	}
+
+	protected override void DisposeWindow()
+	{
+		_client.Dispose();
+		base.DisposeWindow();
+	}
+
+	[RendererFact]
+	public void PagesSurviveARestartOfBrowsingway()
+	{
+		int loaded = 0;
+		PageDrawResult result = default;
+		BrowsingwayPage page = _client.CreatePage(new PageOptions { Html = "first", Window = new PageWindowOptions { Locked = true } });
+		page.Loaded += (_, _) => loaded++;
+		DrawContent = () => result = page.Draw(new Vector2(300, 200));
+		Run(0.1);
+		Assert.False(_client.IsAvailable);
+		Assert.False(result.IsDrawn);
+		page.Update(new PageOptions { Html = Echo, Window = new PageWindowOptions { Visible = false } });
+
+		Ipc.Start();
+		Run(0.1);
+		Assert.True(_client.IsAvailable);
+		Assert.True(_client.Supports("page.html"));
+		Assert.Equal(BrowsingwayPermission.Undecided, _client.Permission);
+
+		Allow();
+		WaitUntil(() => loaded == 1 && result.IsDrawn, "the page is there");
+		Assert.Equal(BrowsingwayPermission.Granted, _client.Permission);
+		Assert.Equal("Echo", page.Title);
+
+		Ipc.Dispose();
+		Pages.RemoveAll(PluginName);
+		Run(0.1);
+		Assert.False(_client.IsAvailable);
+		Assert.False(result.IsDrawn);
+
+		Ipc = CreateService();
+		Ipc.Start();
+		WaitUntil(() => loaded == 2 && result.IsDrawn, "the page is back");
+		Services.Pages.WebPageOptions options = Assert.Single(Pages.Pages).Options;
+		Assert.Equal(Echo, options.Html);
+		Assert.True(options.Window is { Locked: true, Visible: false });
+	}
+
+	[RendererFact]
+	public void MessagesAreTyped()
+	{
+		Ipc.Start();
+		Allow();
+		JsonNode? message = null;
+		BrowsingwayPage page = _client.CreatePage(new PageOptions { Html = Echo });
+		page.MessageReceived += (m, _) => message = m;
+		page.Loaded += (_, _) => page.PostMessage(new { HitPoints = 5, Name = "\u00e4" });
+
+		WaitUntil(() => message != null, "the message is back");
+
+		Assert.Equal(5, (int)message!["hitPoints"]!);
+		Assert.Equal("\u00e4", (string)message["name"]!);
+	}
+
+	[RendererFact]
+	public void PagesCanBeUsedAsTexture()
+	{
+		Ipc.Start();
+		Allow();
+		List<string> messages = [];
+		BrowsingwayPage page = _client.CreatePage(new PageOptions
+		{
+			Width = 300, Height = 200,
+			Html = """
+				<body style="margin: 0; background: white; height: 2000px">text<script>
+				for (const e of ['mousedown', 'dblclick', 'mouseup', 'contextmenu']) addEventListener(e, x => browsingway.postMessage(e + x.button));
+				addEventListener('scroll', () => browsingway.postMessage('scroll'), { once: true });
+				</script>
+				"""
+		});
+		page.MessageReceived += (m, _) => messages.Add(m!.ToString());
+		PageTexture? texture = null;
+		DrawContent = () => texture = page.GetTexture();
+		WaitUntil(() => texture != null, "there is a picture");
+		Assert.Equal(new Vector2(300, 200), texture!.Value.Size);
+		Run(0.5);
+
+		Vector2 position = new(50, 50);
+		page.MouseMove(position);
+		page.MouseDown(position);
+		page.MouseUp(position);
+		page.MouseDown(position, isDoubleClick: true);
+		page.MouseUp(position);
+		page.MouseDown(position, PageMouseButton.Right);
+		page.MouseUp(position, PageMouseButton.Right);
+		// Touchpads send parts of a step
+		page.MouseWheel(position, new Vector2(0, -0.5f));
+
+		WaitUntil(() => messages.Contains("scroll"), "the page was scrolled");
+		Assert.Equal(["mousedown0", "mouseup0", "mousedown0", "mouseup0", "dblclick0", "mousedown2"], messages.Take(6));
+	}
+
+	[RendererFact]
+	public void ErrorsAreLoggedOnce()
+	{
+		List<string> log = [];
+		Dalamud.LogWritten += log.Add;
+		Ipc.Start();
+		Allow();
+
+		for (int i = 0; i < 3; i++) _client.CreatePage(new PageOptions { Url = "nonsense" });
+		Run(0.1);
+
+		Assert.Contains("invalid_value", Assert.Single(log, l => l.Contains("Page.Create")));
+	}
+
+	[RendererFact]
+	public void DeniedPagesComeBackWhenTheUserChangesTheirMind()
+	{
+		Ipc.Start();
+		BrowsingwayPage page = _client.CreatePage(new PageOptions { Html = Echo });
+		Run(0.1);
+
+		Permissions.Set(new CallingPlugin(PluginName, "Test Plugin"), false);
+		Assert.Equal(BrowsingwayPermission.Denied, _client.Permission);
+		Assert.Empty(Pages.Pages);
+
+		Allow();
+		Assert.Single(Pages.Pages);
+
+		page.Dispose();
+		Run(0.1);
+		Assert.Empty(Pages.Pages);
+	}
+
+	[RendererFact]
+	public void OverlaysCanBeSuggested()
+	{
+		Ipc.Start();
+		_client.SuggestOverlay(new OverlaySuggestion
+		{
+			Name = "Timers", Url = "https://example.com", Visibility = OverlayVisibility.Hidden,
+			Window = new PageWindowOptions { Placement = PageWindowPlacement.Anchored, Anchor = PageWindowAnchor.BottomRight },
+			VisibilityRules = [new OverlayVisibilityRule { Trigger = OverlayTrigger.InPvp, Action = OverlayAction.Disable }]
+		});
+		Run(0.1);
+
+		OverlayConfiguration overlay = Assert.Single(Suggestions).Overlay;
+		Assert.Equal((ScreenPositionMode.BottomRight, BaseVisibility.Hidden), (overlay.PositionMode, overlay.BaseVisibility));
+		Assert.Equal((VisibilityTrigger.InPvp, VisibilityAction.Disable), (overlay.VisibilityRules[0].Trigger, overlay.VisibilityRules[0].Action));
+	}
+}

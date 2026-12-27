@@ -17,6 +17,11 @@
 		<ProjectReference Include="..\Browsingway.DevSupport\Browsingway.DevSupport.csproj" />
 	</ItemGroup>
 
+	<!-- Plugin authors copy this file, so it has to compile on its own -->
+	<ItemGroup>
+		<Compile Include="..\Browsingway.Client\BrowsingwayClient.cs" />
+	</ItemGroup>
+
 	<ItemGroup>
 		<Using Include="Xunit" />
 	</ItemGroup>

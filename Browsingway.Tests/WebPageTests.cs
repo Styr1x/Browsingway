@@ -1,5 +1,6 @@
 using Browsingway.Common;
 using Browsingway.Common.Ipc;
+using Browsingway.DevSupport;
 using Browsingway.Interop;
 using Browsingway.Services.Pages;
 using Browsingway.UI;
@@ -28,7 +29,7 @@ public sealed class WebPageTests : UiTest
 
 	public WebPageTests(RendererFixture fixture) : base(fixture)
 	{
-		_pages = new WebPageManager(Dalamud.Services, fixture.RenderProcess, Overlays);
+		_pages = new WebPageManager(Dalamud.Services, fixture.RenderProcess, Overlays, WindowSystem, DevPaths.PluginDir, _ => true);
 	}
 
 	protected override Vector2 ContentPos => _pagePos;

@@ -20,4 +20,58 @@ internal sealed record WebPageOptions
 	public bool Paused { get; init; }
 	public string Css { get; init; } = "";
 	public string Js { get; init; } = "";
+
+	/// <summary>Shows the page in a window of Browsingway.</summary>
+	public WebPageWindowOptions? Window { get; init; }
+}
+
+internal enum WindowPlacement
+{
+	Free,
+	Anchored,
+	Fullscreen
+}
+
+/// <summary>
+/// See the window option in IPC_API.md.
+/// </summary>
+internal sealed record WebPageWindowOptions
+{
+	public WindowPlacement Placement { get; init; }
+	public ScreenPositionMode Anchor { get; init; } = ScreenPositionMode.Center;
+	public float? X { get; init; }
+	public float? Y { get; init; }
+	public float? Width { get; init; }
+	public float? Height { get; init; }
+	public bool Visible { get; init; } = true;
+	public float Opacity { get; init; } = 100;
+	public bool Locked { get; init; }
+	public bool ClickThrough { get; init; }
+	public bool TypeThrough { get; init; }
+
+	/// <summary>
+	/// Writes the options to the configuration of an overlay.
+	/// </summary>
+	public void ApplyTo(OverlayConfiguration config)
+	{
+		config.PositionMode = Placement switch
+		{
+			WindowPlacement.Fullscreen => ScreenPositionMode.Fullscreen,
+			WindowPlacement.Anchored => Anchor,
+			_ => ScreenPositionMode.System
+		};
+		if (Placement == WindowPlacement.Anchored)
+		{
+			config.PositionX = X ?? 0;
+			config.PositionY = Y ?? 0;
+			config.PositionWidth = Width ?? 50;
+			config.PositionHeight = Height ?? 50;
+		}
+
+		config.BaseVisibility = Visible ? BaseVisibility.Visible : BaseVisibility.Hidden;
+		config.Opacity = Opacity;
+		config.Locked = Locked;
+		config.ClickThrough = ClickThrough;
+		config.TypeThrough = TypeThrough;
+	}
 }

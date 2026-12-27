@@ -2,6 +2,7 @@ using Browsingway.Common;
 using Browsingway.Common.Ipc;
 using Browsingway.Extensions;
 using Browsingway.UI;
+using Browsingway.UI.Windows;
 using Dalamud.Bindings.ImGui;
 using System.Diagnostics;
 using System.Numerics;
@@ -25,8 +26,11 @@ internal sealed class WebPage
 	/// <summary>A page that is not used for this long doesn't get painted anymore.</summary>
 	private static readonly TimeSpan UnusedAfter = TimeSpan.FromSeconds(0.5);
 
+	/// <summary>Maximum width and height in pixels.</summary>
+	public const int MaxSize = 8192;
+
 	/// <summary>Others may still use a texture they got in the same frame.</summary>
-	private const int FramesUntilTextureDisposal = 3;
+	public const int FramesUntilTextureDisposal = 3;
 
 	private readonly ServiceContainer _services;
 	private readonly RenderProcessManager _renderProcessManager;
@@ -35,7 +39,8 @@ internal sealed class WebPage
 	private readonly Queue<(int Frame, ImGuiSharedTexture Texture)> _oldTextures = [];
 
 	private ImGuiSharedTexture? _texture;
-	private Cursor _cursor = Cursor.Default;
+	private HANDLE _textureHandle;
+	private Cursor? _cursor;
 	private long? _lastUse;
 	private int? _contentSentTo; // number of the renderer that has the current content
 
@@ -55,6 +60,11 @@ internal sealed class WebPage
 	public string Owner { get; }
 
 	public WebPageOptions Options { get; private set; }
+
+	/// <summary>Set if the page is shown in a window of Browsingway.</summary>
+	public PageWindow? Window { get; private set; }
+
+	private bool IsWindowVisible => Window?.ComputedVisibility == BaseVisibility.Visible;
 
 	/// <summary>
 	/// Something happened, raised on the framework thread. The data is described in IPC_API.md.
@@ -83,6 +93,27 @@ internal sealed class WebPage
 		_requestSync();
 	}
 
+	/// <summary>
+	/// Sets the window that shows the page as well, or removes it. The caller has to dispose the old one.
+	/// </summary>
+	public void SetWindow(PageWindow? window)
+	{
+		Window = window;
+		if (window == null) return;
+
+		// It gets the next changes, but has to know the current state
+		if (_texture != null) window.SetTexture(_textureHandle);
+		if (_cursor != null) window.SetCursor(_cursor.Value);
+	}
+
+	public void OnWindowResized()
+	{
+		if (Window?.GetContentSize() is { } size) Resize(size);
+	}
+
+	private void Resize(Vector2 size) =>
+		Update(Options with { Width = Math.Clamp((int)size.X, 1, MaxSize), Height = Math.Clamp((int)size.Y, 1, MaxSize) });
+
 	public void ExecuteJs(string js) => Send(_renderProcessManager.Rpc?.ExecuteJs(Id, js));
 
 	public void Reload(bool ignoreCache) => Send(_renderProcessManager.Rpc?.Reload(Id, ignoreCache));
@@ -109,12 +140,13 @@ internal sealed class WebPage
 	/// <summary>
 	/// Draws the page at the cursor of the current ImGui window.
 	/// </summary>
-	/// <param name="size">Size in pixels, the page is resized to it.</param>
+	/// <param name="size">Size in pixels, the page is resized to it unless its window is visible.</param>
 	/// <param name="opacity">0 to 1.</param>
 	/// <param name="hasInput">Whether mouse and keyboard are forwarded.</param>
 	public PageDrawResult Draw(Vector2 size, float opacity, bool hasInput)
 	{
-		Update(Options with { Width = Math.Max((int)size.X, 1), Height = Math.Max((int)size.Y, 1) });
+		size = Vector2.Clamp(size, Vector2.One, new Vector2(MaxSize));
+		if (!IsWindowVisible) Resize(size);
 		MarkUsed();
 
 		Vector2 position = ImGui.GetCursorScreenPos();
@@ -149,7 +181,7 @@ internal sealed class WebPage
 			_input.HandleMouse(Id, ImGui.GetIO().MousePos - position, isHovered);
 			if (_input.IsMouseInside)
 			{
-				ImGui.SetMouseCursor(BrowserInputHelper.DecodeCursor(_cursor));
+				ImGui.SetMouseCursor(BrowserInputHelper.DecodeCursor(_cursor ?? Cursor.Default));
 			}
 		}
 
@@ -165,7 +197,7 @@ internal sealed class WebPage
 		return _texture;
 	}
 
-	private void MarkUsed()
+	public void MarkUsed()
 	{
 		_input.MarkDrawn();
 		_lastUse = Stopwatch.GetTimestamp();
@@ -202,7 +234,11 @@ internal sealed class WebPage
 
 	public void InsertText(string text) => Send(_renderProcessManager.Rpc?.InsertText(Id, text));
 
-	public Interop.WndProcResult HandleWndProc(Interop.WindowsMessage msg, ulong wParam, long lParam) => _input.HandleWndProc(Id, msg, wParam, lParam);
+	public Interop.WndProcResult HandleWndProc(Interop.WindowsMessage msg, ulong wParam, long lParam)
+	{
+		Interop.WndProcResult result = _input.HandleWndProc(Id, msg, wParam, lParam);
+		return result.Handled ? result : Window?.WndProcMessage(msg, wParam, lParam) ?? result;
+	}
 
 	#endregion
 
@@ -272,11 +308,14 @@ internal sealed class WebPage
 
 		RetireTexture();
 		_texture = texture;
+		_textureHandle = handle;
+		Window?.SetTexture(handle);
 	}
 
 	public void SetCursor(Cursor cursor)
 	{
 		_cursor = cursor;
+		Window?.SetCursor(cursor);
 		RaiseEvent(new JsonObject { ["event"] = "cursor", ["cursor"] = GetCssName(cursor) });
 	}
 

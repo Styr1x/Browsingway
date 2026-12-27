@@ -7,6 +7,10 @@ namespace Browsingway.UI.Windows;
 internal sealed class OverlayEditState
 {
 	public Guid Guid { get; init; }
+
+	/// <summary>Name of the plugin that suggested this new overlay.</summary>
+	public string? SuggestedBy { get; init; }
+
 	public string Name = "";
 	public string Url = "";
 

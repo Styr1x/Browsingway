@@ -65,6 +65,23 @@ internal partial class OverlaySettingsTab
 		_editStates.Find(s => s.Guid == config.Guid)?.LoadFrom(config);
 	}
 
+	/// <summary>
+	/// Adds a new overlay as a pending edit and selects it.
+	/// </summary>
+	public void AddSuggestion(OverlayConfiguration config, string pluginName)
+	{
+		// The same suggestion again, e.g. the user clicked twice
+		OverlayEditState? state = _editStates.Find(s => s.SuggestedBy == pluginName && s.Name == config.Name);
+		if (state == null)
+		{
+			state = new OverlayEditState { Guid = config.Guid, SuggestedBy = pluginName };
+			_editStates.Add(state);
+		}
+
+		state.LoadFrom(config);
+		_forceSelectGuid = state.Guid;
+	}
+
 	public bool IsDirty()
 	{
 		if (_editStates.Count != _config.Overlays.Count)
@@ -192,6 +209,14 @@ internal partial class OverlaySettingsTab
 		ImGui.PushID(state.Guid.ToString());
 
 		ImGuiHelpers.ScaledDummy(5);
+
+		if (state.SuggestedBy != null && !_config.Overlays.Exists(o => o.Guid == state.Guid))
+		{
+			ImGui.PushStyleColor(ImGuiCol.Text, UIConstants.WarningColor);
+			ImGui.TextWrapped($"{state.SuggestedBy} suggests this overlay. Save it if you want to keep it.");
+			ImGui.PopStyleColor();
+			ImGuiHelpers.ScaledDummy(5);
+		}
 
 		RenderGeneralSection(state);
 		RenderRenderingSection(state);

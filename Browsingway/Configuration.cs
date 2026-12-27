@@ -19,9 +19,8 @@ internal sealed class Configuration : IPluginConfiguration
 	public bool OnlyAllowedSites { get; set; }
 	public List<string> AllowedSites { get; init; } = [];
 
-	// IPC
-	public bool AllowEphemeralWindows { get; set; } = false;
-	public bool AllowConfigChanges { get; set; } = false;
+	// Other plugins that asked to show web content
+	public List<PluginPermission> PluginPermissions { get; init; } = [];
 
 	// legacy config, import only
 	public List<InlayConfiguration> Inlays { get; init; } = [];
@@ -127,6 +126,17 @@ internal sealed class Configuration : IPluginConfiguration
 		config.Version = 1;
 		return true;
 	}
+}
+
+/// <summary>
+/// Answer of the user whether another plugin may show web content.
+/// </summary>
+[Serializable]
+internal sealed class PluginPermission
+{
+	public string InternalName { get; init; } = "";
+	public string Name { get; set; } = "";
+	public bool IsAllowed { get; set; }
 }
 
 /// <summary>

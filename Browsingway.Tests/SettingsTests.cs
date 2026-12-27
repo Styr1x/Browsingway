@@ -23,7 +23,7 @@ public class SettingsTests
 	public void NothingIsDirtyAtTheStart()
 	{
 		Assert.False(_tab.IsDirty());
-		Assert.False(new GeneralSettingsTab(_config).IsDirty());
+		Assert.False(new GeneralSettingsTab(_config, new PluginPermissions(_config, () => { })).IsDirty());
 	}
 
 	[Fact]
@@ -113,7 +113,7 @@ public class SettingsTests
 	[Fact]
 	public void AllowedSitesCanBeSavedAndReverted()
 	{
-		GeneralSettingsTab general = new(_config);
+		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }));
 
 		general._onlyAllowedSites = true;
 		general._allowedSites.Add("discarded.com");
@@ -135,7 +135,7 @@ public class SettingsTests
 	[Fact]
 	public void SitesAllowedInTheBrowserKeepPendingEdits()
 	{
-		GeneralSettingsTab general = new(_config);
+		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }));
 		AllowedSites sites = new(_config, () => { });
 		sites.SiteAdded += general.OnSiteAllowed;
 		general._allowedSites.Add("pending.com");
@@ -149,7 +149,7 @@ public class SettingsTests
 	[Fact]
 	public void GeneralSettingsCanBeSavedAndReverted()
 	{
-		GeneralSettingsTab general = new(_config);
+		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }));
 
 		general._browserStartPage = "https://discarded";
 		Assert.True(general.IsDirty());
@@ -162,5 +162,50 @@ public class SettingsTests
 
 		Assert.False(general.IsDirty());
 		Assert.Equal("https://saved", _config.BrowserStartPage);
+	}
+
+	[Fact]
+	public void PluginPermissionsAreOnlyChangedOnSave()
+	{
+		PluginPermissions permissions = new(_config, () => { });
+		GeneralSettingsTab tab = new(_config, permissions);
+		permissions.Changed += tab.OnPermissionChanged;
+		permissions.Set(new CallingPlugin("A", "Plugin A"), true);
+		List<string> changes = [];
+		permissions.Changed += changes.Add;
+		Assert.False(tab.IsDirty());
+
+		// The question of another plugin is answered in the meantime
+		tab._pluginPermissions["A"] = false;
+		permissions.Set(new CallingPlugin("B", "Plugin B"), true);
+		Assert.True(tab.IsDirty());
+		Assert.Equal(PermissionState.Granted, permissions.Get("A"));
+
+		tab.ApplyChanges();
+		Assert.False(tab.IsDirty());
+		Assert.Equal(["B", "A"], changes);
+		Assert.Equal((PermissionState.Denied, PermissionState.Granted), (permissions.Get("A"), permissions.Get("B")));
+		Assert.Equal("Plugin A", _config.PluginPermissions[0].Name);
+	}
+
+	[Fact]
+	public void SuggestedOverlaysAreOnlyStoredOnSave()
+	{
+		OverlaySettingsTab tab = new(_config, null!, () => false, null);
+		OverlayConfiguration suggestion = new() { Name = "Timers", Url = "https://timers" };
+
+		// Twice the same doesn't add two overlays
+		tab.AddSuggestion(suggestion, "Plugin");
+		tab.AddSuggestion(new OverlayConfiguration { Name = "Timers", Url = "https://timers/new" }, "Plugin");
+		Assert.True(tab.IsDirty());
+		Assert.Equal(2, _config.Overlays.Count);
+		Assert.Equal(3, tab.EditStates.Count);
+
+		tab.RevertChanges();
+		Assert.False(tab.IsDirty());
+
+		tab.AddSuggestion(suggestion, "Plugin");
+		tab.ApplyChanges();
+		Assert.Equal("https://timers", _config.Overlays[2].Url);
 	}
 }

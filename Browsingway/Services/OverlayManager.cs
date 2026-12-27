@@ -32,6 +32,9 @@ internal sealed class OverlayManager : IDisposable
 	/// </summary>
 	public Func<IEnumerable<OverlayState>>? GetPageStates { get; set; }
 
+	/// <summary>Changes are waiting to be sent to the renderer.</summary>
+	internal bool IsSyncPending => _syncPending;
+
 	// Debounce sync to renderer
 	private readonly Stopwatch _syncDebounceTimer = new();
 	private bool _syncPending;

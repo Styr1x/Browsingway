@@ -33,6 +33,8 @@ public class Plugin : IDalamudPlugin
 	private OverlayCommandHandler? _commandHandler;
 	private ChatLinkHandler? _chatLinkHandler;
 	private WebPageManager? _webPages;
+	private PermissionWindow? _permissionWindow;
+	private IpcService? _ipcService;
 	private Configuration? _config;
 	private readonly WindowSystem _windowSystem = new("Browsingway");
 
@@ -69,6 +71,8 @@ public class Plugin : IDalamudPlugin
 
 	public void Dispose()
 	{
+		_ipcService?.Dispose();
+		_permissionWindow?.Dispose();
 		_chatLinkHandler?.Dispose();
 		_visibilityTracker?.Dispose();
 		_webPages?.Dispose();
@@ -118,7 +122,9 @@ public class Plugin : IDalamudPlugin
 
 		// Create overlay manager
 		_overlayManager = new OverlayManager(_services, _renderProcess, _pluginDir, _windowSystem, _visibilityTracker, allowedSites);
-		_webPages = new WebPageManager(_services, _renderProcess, _overlayManager);
+		PluginPermissions permissions = new(_config, () => _services.PluginInterface.SavePluginConfig(_config));
+		_webPages = new WebPageManager(_services, _renderProcess, _overlayManager, _windowSystem, _pluginDir,
+			plugin => permissions.Get(plugin) == PermissionState.Granted);
 
 		// Create settings window
 		_settingsWindow = new SettingsWindow(
@@ -127,9 +133,13 @@ public class Plugin : IDalamudPlugin
 			_config,
 			() => _actManager.IsRunning,
 			_pluginDir,
-			allowedSites);
+			allowedSites,
+			permissions);
 
 		_windowSystem.AddWindow(_settingsWindow);
+
+		_permissionWindow = new PermissionWindow(permissions);
+		_windowSystem.AddWindow(_permissionWindow);
 
 		// Create browser control window
 		_browserWindow = new BrowserWindow(
@@ -167,6 +177,9 @@ public class Plugin : IDalamudPlugin
 		// Hook up the main BW command
 		_services.CommandManager.AddHandler(_command,
 			new CommandInfo(HandleCommand) { HelpMessage = "Control Browsingway from the chat line! Type '/bw config' or open the settings for more info.", ShowInHelp = true });
+
+		_ipcService = new IpcService(_services, _webPages, permissions, _settingsWindow.SuggestOverlay);
+		_services.Framework.RunOnFrameworkThread(_ipcService.Start);
 	}
 
 	private void OnRendererReady(RendererReadyMessage msg)
