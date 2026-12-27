@@ -1,3 +1,4 @@
+using Browsingway.Interop;
 using Browsingway.UI.Windows;
 using Dalamud.Bindings.ImGui;
 using System.Numerics;
@@ -26,6 +27,26 @@ public sealed class OverlayWindowTests(RendererFixture fixture) : UiTest(fixture
 		HoldKeys(VK.VK_CONTROL, VK.VK_SHIFT);
 		Click();
 		WaitUntil(() => Server.Hits("/ctrl-true-shift-true-alt-false") == 1, "the page gets a click with modifiers");
+	}
+
+	[RendererFact]
+	public void HiddenOverlaysGiveTheKeyboardBack()
+	{
+		Server.Page("/keys", "<body style='background: white'>text<script>addEventListener('mousedown', () => fetch('/clicked'))</script>");
+		OverlayConfiguration overlay = new() { Name = "Keyboard", Url = Server.Url("/keys") };
+		Overlays.AddOrUpdateOverlay(overlay);
+		WaitUntil(() => Server.Hits("/keys") == 1, "the page is open");
+		Run(0.5);
+		MoveMouse(200, 200);
+		Click();
+		WaitUntil(() => Server.Hits("/clicked") == 1, "the page gets the click");
+		Assert.True(Overlays.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
+
+		overlay.BaseVisibility = BaseVisibility.Hidden;
+		Overlays.AddOrUpdateOverlay(overlay);
+		Run(0.1);
+
+		Assert.False(Overlays.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
 	}
 
 	// Dalamud's window system needs services of a running game, this is the relevant part of it

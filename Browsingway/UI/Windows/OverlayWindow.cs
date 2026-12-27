@@ -181,6 +181,8 @@ internal class OverlayWindow : Window, IDisposable
 		// Check computed visibility (which factors in base visibility + rules)
 		if (_computedVisibility != BaseVisibility.Visible)
 		{
+			// The game gets the keyboard back
+			_windowFocused = false;
 			_mouseInWindow = false;
 			return false;
 		}

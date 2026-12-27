@@ -458,7 +458,7 @@ internal class Overlay : IDisposable
 
 		// CEF treats the wheel delta as mode 0, pixels. Bump up the numbers to match typical in-_browser experience.
 		int deltaMult = 100;
-		host.SendMouseWheelEvent(CreateEvent(), (int)msg.WheelX * deltaMult, (int)msg.WheelY * deltaMult);
+		host.SendMouseWheelEvent(CreateEvent(), (int)(msg.WheelX * deltaMult), (int)(msg.WheelY * deltaMult));
 	}
 
 	public void HandleKeyEvent(KeyEventMessage request)
