@@ -10,6 +10,8 @@ table RenderParams (fs_serializer) {
     DxgiAdapterLuidLow: uint;
     IpcChannelName : string (required);
     KeepAliveHandleName : string (required);
+    // Programs like ACT that every page may connect to, e.g. "127.0.0.1:10501"
+    LocalEndpoints : [string];
     ParentPid : int;
     // Development only, ignored by release builds of the renderer
     RemoteDebuggingPort : int;

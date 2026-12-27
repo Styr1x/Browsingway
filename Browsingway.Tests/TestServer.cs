@@ -18,11 +18,11 @@ internal sealed class TestServer : IDisposable
 	private readonly string _root;
 	private readonly string _otherRoot;
 
-	public TestServer()
+	public TestServer(int? fixedPort = null)
 	{
 		while (true)
 		{
-			int port = FindFreePort();
+			int port = fixedPort ?? FindFreePort();
 			_root = $"http://localhost:{port}";
 			_otherRoot = $"http://127.0.0.1:{port}";
 			_listener = new HttpListener();
@@ -33,7 +33,7 @@ internal sealed class TestServer : IDisposable
 				_listener.Start();
 				break;
 			}
-			catch (HttpListenerException)
+			catch (HttpListenerException) when (fixedPort == null)
 			{
 				// Another test process was faster
 			}

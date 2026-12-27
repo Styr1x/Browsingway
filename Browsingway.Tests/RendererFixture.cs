@@ -77,6 +77,9 @@ public sealed class RendererFixture : IDisposable
 	internal string OldCacheFile { get; }
 
 	internal int RemoteDebuggingPort { get; } = TestServer.FindFreePort();
+
+	/// <summary>Every page may connect to this port, like to the one of ACT.</summary>
+	internal int ActPort { get; } = TestServer.FindFreePort();
 	internal GraphicsDevice Graphics { get; }
 	internal FakeDalamud Dalamud { get; }
 	internal int ReadyCount => _readyCount;
@@ -92,6 +95,7 @@ public sealed class RendererFixture : IDisposable
 				DxHandler.Initialise(Dalamud.Services.PluginInterface);
 				DependencyManager dependencies = new(Dalamud.Services, DevPaths.PluginDir, DevPaths.InstalledConfigDir);
 				_renderProcess = new RenderProcessManager(Dalamud.Services, Environment.ProcessId, DevPaths.PluginDir, _configDir.FullName, dependencies, RemoteDebuggingPort);
+				_renderProcess.AddLocalEndpoints(LocalEndpoints.Find([$"https://example.com/?OVERLAY_WS=ws://localhost:{ActPort}/ws"]));
 				_renderProcess.Rpc!.RendererReady += _ => Interlocked.Increment(ref _readyCount);
 				_renderProcess.Start();
 				WaitUntil(() => ReadyCount > 0, "the renderer is ready", 20);

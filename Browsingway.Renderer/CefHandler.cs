@@ -10,7 +10,7 @@ internal static class CefHandler
 	public static string RootCachePath { get; private set; } = null!;
 
 	/// <returns>False if Chromium could not be started, e.g. because another process still uses the cache.</returns>
-	public static bool Initialise(string cefAssemblyPath, string cefCacheDir, int parentPid, int remoteDebuggingPort)
+	public static bool Initialise(string cefAssemblyPath, string cefCacheDir, int parentPid, IEnumerable<string> localEndpoints, int remoteDebuggingPort)
 	{
 		CefSettings settings = new()
 		{
@@ -22,6 +22,10 @@ internal static class CefHandler
 		};
 		RootCachePath = settings.RootCachePath;
 		settings.CefCommandLineArgs["autoplay-policy"] = "no-user-gesture-required";
+
+		// Chromium never lets websites with http:// connect to local programs, and there is no question that we could answer.
+		// Treating the programs as a part of the internet is the only official way around it.
+		settings.CefCommandLineArgs["ip-address-space-overrides"] = string.Join(',', localEndpoints.Select(e => $"{e}=public"));
 		if (Environment.IsPrivilegedProcess)
 		{
 			Console.Error.WriteLine(

@@ -172,6 +172,7 @@ public class Plugin : IDalamudPlugin
 		// Handle renderer ready event
 		_renderProcess.Rpc!.RendererReady += OnRendererReady;
 
+		_renderProcess.AddLocalEndpoints(LocalEndpoints.Find(_config.Overlays.Select(o => o.Url)));
 		_renderProcess.Start();
 
 		// Handle ACT availability changes

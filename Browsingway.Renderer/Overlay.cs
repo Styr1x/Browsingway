@@ -134,7 +134,16 @@ internal class Overlay : IDisposable
 	public void Initialise()
 	{
 		var requestContextSettings = new RequestContextSettings {CachePath = Path.Combine(CefHandler.RootCachePath, _id), PersistSessionCookies = true};
-		var rc = new RequestContext(requestContextSettings);
+		var contextHandler = new RequestContextHandler();
+		if (_kind != PageKind.BrowserTab)
+		{
+			// Don't replace http:// with https://. Ember Overlay redirects back to http:// then, and Chromium gives up.
+			// Only works with both settings.
+			contextHandler.SetPreferenceOnContextInitialized("https_upgrades.policy.upgrades_enabled", false);
+			contextHandler.SetPreferenceOnContextInitialized("https_first_balanced_mode_enabled", false);
+		}
+
+		var rc = new RequestContext(requestContextSettings, contextHandler);
 
 		string firstUrl = _url;
 		PageBrowser browser = new(firstUrl, rc);

@@ -448,39 +448,56 @@ public sealed partial class RendererTests : IDisposable
 	/// Overlays from websites connect to ACT that way.
 	/// </summary>
 	[RendererTheory]
-	[InlineData(PageKind.Overlay, true)]
-	[InlineData(PageKind.Plugin, true)]
-	[InlineData(PageKind.BrowserTab, false)]
-	public async Task OnlyWebsitesInTheBrowserCantReachLocalPrograms(PageKind kind, bool isAllowed)
+	// ACT
+	[InlineData(PageKind.Overlay, FakeWebsite.Url, true, true)]
+	[InlineData(PageKind.Overlay, FakeWebsite.InsecureUrl, true, true)]
+	[InlineData(PageKind.Plugin, FakeWebsite.InsecureUrl, true, true)]
+	[InlineData(PageKind.BrowserTab, FakeWebsite.Url, true, true)]
+	[InlineData(PageKind.BrowserTab, FakeWebsite.InsecureUrl, true, true)]
+	// Any other program
+	[InlineData(PageKind.Overlay, FakeWebsite.Url, false, true)]
+	[InlineData(PageKind.Overlay, FakeWebsite.InsecureUrl, false, false)]
+	[InlineData(PageKind.Plugin, FakeWebsite.Url, false, true)]
+	[InlineData(PageKind.BrowserTab, FakeWebsite.Url, false, false)]
+	[InlineData(PageKind.BrowserTab, FakeWebsite.InsecureUrl, false, false)]
+	public async Task WebsitesCanOnlyReachSomeLocalPrograms(PageKind kind, string websiteUrl, bool isAct, bool isAllowed)
 	{
+		// Chromium remembers its answers in the storage
+		string id = $"Local-{Guid.NewGuid()}";
 		OverlayState CreateState(string url) => new()
 		{
-			Guid = _guid.ToByteArray(), Id = $"Local-{kind}", Url = url, Width = 400, Height = 300, Framerate = 60, Zoom = 100, CustomCss = "", CustomJs = "",
+			Guid = _guid.ToByteArray(), Id = id, Url = url, Width = 400, Height = 300, Framerate = 60, Zoom = 100, CustomCss = "", CustomJs = "",
 			Kind = kind, Transparent = true
 		};
-		string start = _server.Url($"/start-{kind}");
-		_server.Page($"/start-{kind}", "<script>fetch('/started')</script>");
+		string start = _server.Url("/start");
+		_server.Page("/start", "<script>fetch('/started')</script>");
 		_ = _fixture.Rpc.SyncOverlays([CreateState(start)]);
 		_fixture.WaitUntil(() => _server.Hits("/started") == 1, "the first page is open");
 
+		using TestServer act = new(_fixture.ActPort);
+		TestServer program = isAct ? act : _server;
 		using FakeWebsite website = await FakeWebsite.Attach(_fixture.RemoteDebuggingPort, start,
 			$$"""
 			<script>
-			fetch('{{_server.Url("/act-http")}}', { mode: 'no-cors' }).catch(() => fetch('/http-failed'));
-			new WebSocket('{{_server.Url("/act-ws").Replace("http", "ws")}}').onerror = () => fetch('/ws-failed');
+			fetch('{{program.Url("/act-http")}}', { mode: 'no-cors' }).catch(() => fetch('/http-failed'));
+			new WebSocket('{{program.Url("/act-ws").Replace("http", "ws")}}').onerror = () => fetch('/ws-failed');
 			</script>
 			""");
-		_ = _fixture.Rpc.SyncOverlays([CreateState(FakeWebsite.Url)]);
+		_ = _fixture.Rpc.SyncOverlays([CreateState(websiteUrl)]);
 
 		if (isAllowed)
 		{
-			_fixture.WaitUntil(() => _server.Hits("/act-http") == 1 && _server.Hits("/act-ws") == 1, "the program gets both requests");
+			_fixture.WaitUntil(() => program.Hits("/act-http") == 1 && program.Hits("/act-ws") == 1, "the program gets both requests");
+
+			// Only the normal browser replaces http:// with https://, some overlays can't handle that
+			string expected = kind == PageKind.BrowserTab ? FakeWebsite.Url : websiteUrl;
+			Assert.Equal(expected.TrimEnd('/'), program.LastHeader("/act-ws", "Origin"));
 		}
 		else
 		{
 			// The website gets an error instead of waiting forever
 			_fixture.WaitUntil(() => website.Hits("/http-failed") == 1 && website.Hits("/ws-failed") == 1, "the website knows that it failed");
-			Assert.Equal((0, 0), (_server.Hits("/act-http"), _server.Hits("/act-ws")));
+			Assert.Equal((0, 0), (program.Hits("/act-http"), program.Hits("/act-ws")));
 		}
 	}
 #endif

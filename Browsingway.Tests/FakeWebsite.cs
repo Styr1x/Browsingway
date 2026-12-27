@@ -7,12 +7,15 @@ using System.Text.Json.Nodes;
 namespace Browsingway.Tests;
 
 /// <summary>
-/// Answers all requests of a page to <see cref="Url"/> through the developer tools. Chromium treats it like a website from the internet,
-/// pages of <see cref="TestServer"/> have more rights because they come from the same PC.
+/// Answers all requests of a page to <see cref="Url"/> and <see cref="InsecureUrl"/> through the developer tools.
+/// Chromium treats it like a website from the internet, pages of <see cref="TestServer"/> have more rights because they come from the same PC.
 /// </summary>
 internal sealed class FakeWebsite : IDisposable
 {
-	public const string Url = "https://website.test/";
+	// Has to look like a normal domain, Chromium treats e.g. .test differently
+	private const string Host = "website.example.com";
+	public const string Url = $"https://{Host}/";
+	public const string InsecureUrl = $"http://{Host}/";
 
 	private readonly ClientWebSocket _devTools = new();
 	private readonly ConcurrentDictionary<string, int> _hits = new();
@@ -30,7 +33,7 @@ internal sealed class FakeWebsite : IDisposable
 
 		FakeWebsite website = new(html);
 		await website._devTools.ConnectAsync(new Uri(page["webSocketDebuggerUrl"]!.ToString()), CancellationToken.None);
-		await website.Send("Fetch.enable", new JsonObject { ["patterns"] = new JsonArray(new JsonObject { ["urlPattern"] = Url + "*" }) });
+		await website.Send("Fetch.enable", new JsonObject { ["patterns"] = new JsonArray(new JsonObject { ["urlPattern"] = $"*://{Host}/*" }) });
 		// Enabled as soon as there is an answer
 		await website.Receive();
 		_ = Task.Run(website.AnswerRequests);

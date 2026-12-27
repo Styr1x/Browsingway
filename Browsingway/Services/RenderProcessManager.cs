@@ -39,6 +39,10 @@ internal class RenderProcessManager : IDisposable
 	private bool _restartRequested;
 	private bool _waitForDebugger;
 
+	private readonly Lock _endpointsLock = new();
+	private readonly HashSet<string> _localEndpoints = [];
+	private bool _hasNewEndpoints;
+
 	public RenderProcessManager(
 		ServiceContainer services,
 		int pid,
@@ -108,11 +112,43 @@ internal class RenderProcessManager : IDisposable
 			return;
 		}
 
-		_process.Start();
-		_process.BeginOutputReadLine();
-		_process.BeginErrorReadLine();
+		Launch(_process);
 
 		_running = true;
+	}
+
+	/// <summary>
+	/// Sets the local programs that pages may connect to. Chromium only accepts them at the start, so new ones restart a running render process.
+	/// Endpoints that aren't needed anymore stay until the plugin is loaded again.
+	/// </summary>
+	public void AddLocalEndpoints(IEnumerable<string> endpoints)
+	{
+		lock (_endpointsLock)
+		{
+			int count = _localEndpoints.Count;
+			_localEndpoints.UnionWith(endpoints);
+			if (_localEndpoints.Count == count || !_running) return;
+
+			// Already on its way otherwise
+			if (_hasNewEndpoints) return;
+			_hasNewEndpoints = true;
+		}
+
+		_services.PluginLog.Info("An overlay connects to another local program.");
+		Restart(false);
+	}
+
+	private void Launch(Process process)
+	{
+		lock (_endpointsLock)
+		{
+			process.StartInfo.Arguments = CreateArguments();
+			_hasNewEndpoints = false;
+			process.Start();
+		}
+
+		process.BeginOutputReadLine();
+		process.BeginErrorReadLine();
 	}
 
 	private int _restarting = 0; // This needs to be a numeric type for Interlocked.Exchange
@@ -172,10 +208,8 @@ internal class RenderProcessManager : IDisposable
 
 					_process = SetupProcess();
 					_restartRequested = false;
+					Launch(_process);
 					_waitForDebugger = false;
-					_process.Start();
-					_process.BeginOutputReadLine();
-					_process.BeginErrorReadLine();
 
 					// notify everyone that we have to reinit
 					OnProcessCrashed();
@@ -264,7 +298,7 @@ internal class RenderProcessManager : IDisposable
 		return _hasExited;
 	}
 
-	private Process SetupProcess()
+	private string CreateArguments()
 	{
 		string cefAssemblyDir = _dependencyManager.GetDependencyPathFor("cef");
 
@@ -279,14 +313,19 @@ internal class RenderProcessManager : IDisposable
 			KeepAliveHandleName = _keepAliveHandleName,
 			IpcChannelName = _ipcChannelName,
 			RemoteDebuggingPort = _remoteDebuggingPort,
-			WaitForDebugger = _waitForDebugger
+			WaitForDebugger = _waitForDebugger,
+			LocalEndpoints = [.. _localEndpoints]
 		};
 
+		return RenderParamsSerializer.Serialize(processArgs);
+	}
+
+	private Process SetupProcess()
+	{
 		Process process = new();
 		process.StartInfo = new ProcessStartInfo
 		{
 			FileName = Path.Combine(_pluginDir, "renderer", "Browsingway.Renderer.exe"),
-			Arguments = RenderParamsSerializer.Serialize(processArgs),
 			UseShellExecute = false,
 			CreateNoWindow = true,
 			RedirectStandardOutput = true,

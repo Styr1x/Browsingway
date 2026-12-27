@@ -388,6 +388,8 @@ internal sealed class OverlayManager : IDisposable
 
 	public void ReloadAllFromConfig(Configuration config, bool actAvailable)
 	{
+		_renderProcessManager.AddLocalEndpoints(LocalEndpoints.Find(config.Overlays.Select(o => o.Url)));
+
 		// Track which overlays should exist based on config
 		HashSet<Guid> configuredOverlays = [];
 

@@ -74,7 +74,7 @@ internal static class Program
 		_rpc = new RendererRpc(args.IpcChannelName);
 
 		ReducedRights.Apply(args.CefCacheDir);
-		if (!CefHandler.Initialise(_cefAssemblyDir, args.CefCacheDir, args.ParentPid, args.RemoteDebuggingPort))
+		if (!CefHandler.Initialise(_cefAssemblyDir, args.CefCacheDir, args.ParentPid, args.LocalEndpoints ?? [], args.RemoteDebuggingPort))
 		{
 			// The plugin starts a new process, until then the other one is hopefully gone
 			Console.Error.WriteLine("FATAL: Chromium could not be started. Another render process may still be using the same cache.");

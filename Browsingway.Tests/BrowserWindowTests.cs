@@ -495,6 +495,27 @@ public sealed class BrowserWindowTests : UiTest
 		WaitUntil(() => _window.ActiveTab.Texture != oldTexture && Server.Hits("/page") == 2, "the page is back", 25);
 	}
 
+	/// <summary>
+	/// Chromium only accepts the ports of local programs at the start.
+	/// </summary>
+	[RendererFact]
+	public void NewLocalProgramsRestartTheRenderer()
+	{
+		Server.Page("/page", "<title>page</title>");
+		Open("/page", "page");
+		int process = Fixture.RenderProcess.Process.Id;
+		string[] endpoints = [$"127.0.0.1:{TestServer.FindFreePort()}"];
+
+		Fixture.RenderProcess.AddLocalEndpoints(endpoints);
+		WaitUntil(() => Server.Hits("/page") == 2, "the page is back", 25);
+		int newProcess = Fixture.RenderProcess.Process.Id;
+		Assert.NotEqual(process, newProcess);
+
+		Fixture.RenderProcess.AddLocalEndpoints(endpoints);
+		Run(2.5);
+		Assert.Equal(newProcess, Fixture.RenderProcess.Process.Id);
+	}
+
 	#endregion
 
 	#region Input
