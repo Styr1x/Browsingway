@@ -592,7 +592,9 @@ public enum OverlayTrigger
 {
 	ActAvailable,
 	InCombat,
-	InPvp
+	InPvp,
+	InDuty,
+	LoggedIn
 }
 
 public enum OverlayAction

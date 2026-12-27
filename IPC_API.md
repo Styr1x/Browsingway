@@ -275,7 +275,7 @@ Held modifier keys are added automatically.
 
 | Field of a rule | Type   | Required | Default | Description                                  |
 |-----------------|--------|----------|---------|----------------------------------------------|
-| `trigger`       | string | Yes      |         | `actAvailable`, `inCombat` or `inPvp`.       |
+| `trigger`       | string | Yes      |         | `actAvailable`, `inCombat`, `inPvp`, `inDuty` or `loggedIn`. |
 | `action`        | string | Yes      |         | `show`, `hide`, `enable` or `disable`.       |
 | `enabled`       | bool   | No       | true    |                                              |
 | `negated`       | bool   | No       | false   | Applies if the trigger is **not** the case.  |

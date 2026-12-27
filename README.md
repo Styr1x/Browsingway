@@ -21,7 +21,7 @@ A [Dalamud](https://github.com/goatcorp/Dalamud) plugin. Play in real fullscreen
 - **Overlays**: any website as part of the game, with its own size, position, zoom, opacity and framerate
 - **Fixed positions**: attach overlays to a corner or side of the screen, they adapt to its size
 - **Browser window**: a small browser with tabs, right in the game
-- **Visibility rules**: show, hide or stop overlays in combat, in PvP or while ACT is running
+- **Visibility rules**: show, hide or stop overlays in combat, in duties, in PvP or while ACT is running
 - **Click-through**: overlays only get in the way if you want them to
 - **Custom CSS and JavaScript** for every overlay
 - **Made for ACT and IINACT**: overlays can start and stop together with them
@@ -92,7 +92,9 @@ These replace the "ACT/IINACT optimizations" and the other visibility options of
 |----------------------------------------------------|----------------------------------------------------------------|
 | If NOT **Act Available** then **Disable**          | The overlay only runs together with ACT or IINACT              |
 | If NOT **In Combat** then **Hide** after 10 sec    | The overlay disappears after the fight, but keeps running      |
+| If NOT **In Duty** then **Hide**                   | The overlay is only visible in dungeons, trials, raids etc.    |
 | If **In Pvp** then **Hide**                        | The overlay is hidden in PvP                                   |
+| If NOT **Logged In** then **Disable**              | The overlay doesn't run before you have chosen a character     |
 
 ### Changing the settings of an overlay page
 

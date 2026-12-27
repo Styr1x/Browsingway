@@ -73,8 +73,8 @@ internal sealed class FakeDalamud
 					Lazy<IDalamudTextureWrap> texture = new(() => CreateTexture(ImageLoader?.Invoke(path)));
 					return Fake.Create<ISharedImmediateTexture>(("GetWrapOrEmpty", _ => texture.Value));
 				})),
-			Condition = Fake.Create<ICondition>(("get_Item", a => a[0] is ConditionFlag.InCombat && IsInCombat)),
-			ClientState = Fake.Create<IClientState>(("get_IsPvP", _ => IsInPvP)),
+			Condition = Fake.Create<ICondition>(("get_Item", a => (a[0] is ConditionFlag.InCombat && IsInCombat) || (a[0] is ConditionFlag flag && flag == DutyCondition))),
+			ClientState = Fake.Create<IClientState>(("get_IsPvP", _ => IsInPvP), ("get_IsLoggedIn", _ => IsLoggedIn)),
 			ObjectTable = Fake.Create<IObjectTable>(),
 			Chat = Fake.Create<IChatGui>(
 				("AddChatLinkHandler", a =>
@@ -125,6 +125,10 @@ internal sealed class FakeDalamud
 	public bool IsActRunning { get; set; }
 	public bool IsInCombat { get; set; }
 	public bool IsInPvP { get; set; }
+	public bool IsLoggedIn { get; set; } = true;
+
+	/// <summary>One of the conditions for duties, null outside of them.</summary>
+	public ConditionFlag? DutyCondition { get; set; }
 
 	public IPluginConfiguration? SavedConfig { get; set; }
 	public event Action? ConfigSaved;

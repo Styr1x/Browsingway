@@ -37,6 +37,26 @@ public sealed record GameEnvironment
 	/// Seconds since PvP state last changed.
 	/// </summary>
 	public int SecondsSincePvPChanged { get; init; }
+
+	/// <summary>
+	/// Whether the player is currently in a duty, e.g. a dungeon.
+	/// </summary>
+	public bool IsInDuty { get; init; }
+
+	/// <summary>
+	/// Seconds since duty state last changed.
+	/// </summary>
+	public int SecondsSinceDutyChanged { get; init; }
+
+	/// <summary>
+	/// Whether a character is logged in. False for the title screen and the character selection.
+	/// </summary>
+	public bool IsLoggedIn { get; init; }
+
+	/// <summary>
+	/// Seconds since login state last changed.
+	/// </summary>
+	public int SecondsSinceLoginChanged { get; init; }
 }
 
 /// <summary>
@@ -85,6 +105,8 @@ public static class VisibilityEvaluator
 			VisibilityTrigger.ActAvailable => environment.IsActAvailable,
 			VisibilityTrigger.InCombat => environment.IsInCombat,
 			VisibilityTrigger.InPvp => environment.IsInPvP,
+			VisibilityTrigger.InDuty => environment.IsInDuty,
+			VisibilityTrigger.LoggedIn => environment.IsLoggedIn,
 			_ => false
 		};
 
@@ -93,6 +115,8 @@ public static class VisibilityEvaluator
 			VisibilityTrigger.ActAvailable => environment.SecondsSinceActChanged,
 			VisibilityTrigger.InCombat => environment.SecondsSinceCombatChanged,
 			VisibilityTrigger.InPvp => environment.SecondsSincePvPChanged,
+			VisibilityTrigger.InDuty => environment.SecondsSinceDutyChanged,
+			VisibilityTrigger.LoggedIn => environment.SecondsSinceLoginChanged,
 			_ => 0
 		};
 

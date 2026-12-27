@@ -19,6 +19,8 @@ internal static partial class VisibilityRulesEditor
 	[
 		("Show in combat", new VisibilityRule { Trigger = VisibilityTrigger.InCombat, Action = VisibilityAction.Show }),
 		("Hide out of combat", new VisibilityRule { Negated = true, Trigger = VisibilityTrigger.InCombat, Action = VisibilityAction.Hide }),
+		("Hide outside of duties", new VisibilityRule { Negated = true, Trigger = VisibilityTrigger.InDuty, Action = VisibilityAction.Hide }),
+		("Disable when not logged in", new VisibilityRule { Negated = true, Trigger = VisibilityTrigger.LoggedIn, Action = VisibilityAction.Disable }),
 		("Show when ACT available", new VisibilityRule { Trigger = VisibilityTrigger.ActAvailable, Action = VisibilityAction.Show }),
 		("Hide in PvP", new VisibilityRule { Trigger = VisibilityTrigger.InPvp, Action = VisibilityAction.Hide }),
 		("Disable in PvP", new VisibilityRule { Trigger = VisibilityTrigger.InPvp, Action = VisibilityAction.Disable }),

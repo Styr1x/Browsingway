@@ -59,7 +59,9 @@ internal sealed class IpcService : IDisposable
 	{
 		["actAvailable"] = VisibilityTrigger.ActAvailable,
 		["inCombat"] = VisibilityTrigger.InCombat,
-		["inPvp"] = VisibilityTrigger.InPvp
+		["inPvp"] = VisibilityTrigger.InPvp,
+		["inDuty"] = VisibilityTrigger.InDuty,
+		["loggedIn"] = VisibilityTrigger.LoggedIn
 	};
 
 	private static readonly Dictionary<string, VisibilityAction> Actions = new()

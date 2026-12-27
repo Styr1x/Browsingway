@@ -20,11 +20,15 @@ internal sealed class GameEnvTracker : IDisposable
 	private bool _lastActAvailable;
 	private bool _lastInCombat;
 	private bool _lastInPvP;
+	private bool _lastInDuty;
+	private bool _lastLoggedIn;
 
 	// Timestamps of last state changes (in ticks)
 	private long _actChangedAt;
 	private long _combatChangedAt;
 	private long _pvpChangedAt;
+	private long _dutyChangedAt;
+	private long _loginChangedAt;
 
 	/// <summary>
 	/// Event fired when the visibility environment changes.
@@ -82,6 +86,24 @@ internal sealed class GameEnvTracker : IDisposable
 			_pvpChangedAt = now;
 		}
 
+		// Check duty state, the game uses several conditions for it
+		bool inDuty = _services.Condition[ConditionFlag.BoundByDuty]
+			|| _services.Condition[ConditionFlag.BoundByDuty56]
+			|| _services.Condition[ConditionFlag.BoundByDuty95];
+		if (inDuty != _lastInDuty)
+		{
+			_lastInDuty = inDuty;
+			_dutyChangedAt = now;
+		}
+
+		// Check login state
+		bool loggedIn = _services.ClientState.IsLoggedIn;
+		if (loggedIn != _lastLoggedIn)
+		{
+			_lastLoggedIn = loggedIn;
+			_loginChangedAt = now;
+		}
+
 		// Update environment
 		CurrentEnvironment = new GameEnvironment
 		{
@@ -90,7 +112,11 @@ internal sealed class GameEnvTracker : IDisposable
 			IsInCombat = inCombat,
 			SecondsSinceCombatChanged = (int)TimeSpan.FromTicks(now - _combatChangedAt).TotalSeconds,
 			IsInPvP = inPvP,
-			SecondsSincePvPChanged = (int)TimeSpan.FromTicks(now - _pvpChangedAt).TotalSeconds
+			SecondsSincePvPChanged = (int)TimeSpan.FromTicks(now - _pvpChangedAt).TotalSeconds,
+			IsInDuty = inDuty,
+			SecondsSinceDutyChanged = (int)TimeSpan.FromTicks(now - _dutyChangedAt).TotalSeconds,
+			IsLoggedIn = loggedIn,
+			SecondsSinceLoginChanged = (int)TimeSpan.FromTicks(now - _loginChangedAt).TotalSeconds
 		};
 
 		// Always fire event on each update so delay-based visibility rules get re-evaluated.

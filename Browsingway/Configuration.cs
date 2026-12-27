@@ -205,7 +205,9 @@ public enum VisibilityTrigger
 {
 	ActAvailable,
 	InCombat,
-	InPvp
+	InPvp,
+	InDuty,
+	LoggedIn
 }
 
 [JsonConverter(typeof(StringEnumConverter))]

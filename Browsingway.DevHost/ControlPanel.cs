@@ -1,5 +1,6 @@
 using Browsingway.DevSupport;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
 using System.Collections.Concurrent;
@@ -69,10 +70,18 @@ internal sealed class ControlPanel
 		if (ImGui.Checkbox("In PvP", ref isInPvP)) _dalamud.IsInPvP = isInPvP;
 
 		ImGui.SameLine();
+		bool isInDuty = _dalamud.DutyCondition != null;
+		if (ImGui.Checkbox("In duty", ref isInDuty)) _dalamud.DutyCondition = isInDuty ? ConditionFlag.BoundByDuty : null;
+
+		bool isLoggedIn = _dalamud.IsLoggedIn;
+		if (ImGui.Checkbox("Logged in", ref isLoggedIn)) _dalamud.IsLoggedIn = isLoggedIn;
+
+		ImGui.SameLine();
 		bool isActRunning = _dalamud.IsActRunning;
 		if (ImGui.Checkbox("ACT", ref isActRunning)) _dalamud.IsActRunning = isActRunning;
 		if (ImGui.IsItemHovered()) ImGui.SetTooltip("The plugin only checks this every 2000 frames");
 
+		ImGui.SameLine();
 		bool isUiHidden = IsUiHidden;
 		if (ImGui.Checkbox("Plugin UI hidden", ref isUiHidden)) IsUiHidden = isUiHidden;
 

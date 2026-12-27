@@ -200,12 +200,13 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 		{
 			Name = "Timers", Url = "https://example.com", Visibility = OverlayVisibility.Hidden,
 			Window = new PageWindowOptions { Placement = PageWindowPlacement.Anchored, Anchor = PageWindowAnchor.BottomRight },
-			VisibilityRules = [new OverlayVisibilityRule { Trigger = OverlayTrigger.InPvp, Action = OverlayAction.Disable }]
+			VisibilityRules = [.. Enum.GetValues<OverlayTrigger>().Select(t => new OverlayVisibilityRule { Trigger = t, Action = OverlayAction.Disable })]
 		});
 		Run(0.1);
 
 		OverlayConfiguration overlay = Assert.Single(Suggestions).Overlay;
 		Assert.Equal((ScreenPositionMode.BottomRight, BaseVisibility.Hidden), (overlay.PositionMode, overlay.BaseVisibility));
-		Assert.Equal((VisibilityTrigger.InPvp, VisibilityAction.Disable), (overlay.VisibilityRules[0].Trigger, overlay.VisibilityRules[0].Action));
+		Assert.Equal(Enum.GetNames<VisibilityTrigger>().Order(), overlay.VisibilityRules.Select(r => r.Trigger.ToString()).Order());
+		Assert.All(overlay.VisibilityRules, r => Assert.Equal(VisibilityAction.Disable, r.Action));
 	}
 }

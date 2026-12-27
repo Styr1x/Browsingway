@@ -360,7 +360,7 @@ public sealed class IpcServiceTests : IpcTestBase
 			{
 				"name": "Timers", "url": "https://example.com", "zoom": 150, "framerate": 30, "muted": true, "css": "a", "js": "b", "visibility": "hidden",
 				"window": { "placement": "anchored", "anchor": "left", "x": 5, "y": -5, "width": 20, "height": 30, "opacity": 50, "locked": true, "typeThrough": true },
-				"visibilityRules": [{ "trigger": "inCombat", "action": "show", "negated": true, "delay": 5 }, { "trigger": "actAvailable", "action": "disable", "enabled": false }]
+				"visibilityRules": [{ "trigger": "inCombat", "action": "show", "negated": true, "delay": 5 }, { "trigger": "actAvailable", "action": "disable", "enabled": false }, { "trigger": "inDuty", "action": "show" }, { "trigger": "loggedIn", "action": "enable" }]
 			}
 			""");
 
@@ -371,7 +371,8 @@ public sealed class IpcServiceTests : IpcTestBase
 			(overlay.Name, overlay.Url, overlay.Zoom, overlay.Framerate, overlay.Muted, overlay.CustomCss, overlay.CustomJs));
 		Assert.Equal((ScreenPositionMode.CenterLeft, 5f, -5f, 20f, 30f), (overlay.PositionMode, overlay.PositionX, overlay.PositionY, overlay.PositionWidth, overlay.PositionHeight));
 		Assert.Equal((BaseVisibility.Hidden, 50f, true, true, false), (overlay.BaseVisibility, overlay.Opacity, overlay.Locked, overlay.TypeThrough, overlay.ClickThrough));
-		Assert.Equal([(VisibilityTrigger.InCombat, VisibilityAction.Show, true, true, 5), (VisibilityTrigger.ActAvailable, VisibilityAction.Disable, false, false, 0)],
+		Assert.Equal([(VisibilityTrigger.InCombat, VisibilityAction.Show, true, true, 5), (VisibilityTrigger.ActAvailable, VisibilityAction.Disable, false, false, 0),
+				(VisibilityTrigger.InDuty, VisibilityAction.Show, true, false, 0), (VisibilityTrigger.LoggedIn, VisibilityAction.Enable, true, false, 0)],
 			overlay.VisibilityRules.Select(r => (r.Trigger, r.Action, r.Enabled, r.Negated, r.DelaySeconds)));
 		Assert.Empty(Config.Overlays);
 
