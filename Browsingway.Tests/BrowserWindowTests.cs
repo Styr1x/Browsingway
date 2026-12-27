@@ -1,5 +1,5 @@
 using Browsingway.Common.Ipc;
-using Browsingway.DevSupport;
+using Browsingway.Dev.Support;
 using Browsingway.Interop;
 using Browsingway.Services;
 using Browsingway.UI;

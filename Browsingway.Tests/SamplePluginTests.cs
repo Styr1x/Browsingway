@@ -1,11 +1,11 @@
-extern alias demo;
-using Browsingway.DevSupport;
+extern alias sample;
+using Browsingway.Dev.Support;
 using Browsingway.Services;
 using Browsingway.Services.Pages;
 using Browsingway.UI.Windows.SettingsTabs;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin;
-using demo::Browsingway.Demo;
+using SamplePlugin = sample::Browsingway.SamplePlugin.Plugin;
 using System.Numerics;
 using System.Text.Json.Nodes;
 
@@ -14,13 +14,13 @@ namespace Browsingway.Tests;
 /// <summary>
 /// Another plugin from the first start until it is unloaded.
 /// </summary>
-public sealed class DemoPluginTests : IpcTestBase
+public sealed class SamplePluginTests : IpcTestBase
 {
-	private const string _demoName = "Browsingway.Demo";
+	private const string _sampleName = "Browsingway.SamplePlugin";
 
-	private DemoPlugin? _demo;
+	private SamplePlugin? _sample;
 
-	public DemoPluginTests(RendererFixture fixture) : base(fixture)
+	public SamplePluginTests(RendererFixture fixture) : base(fixture)
 	{
 		DalamudServices.Provide();
 		Server.Page("/website", "<body style='background: white'>website");
@@ -30,12 +30,12 @@ public sealed class DemoPluginTests : IpcTestBase
 
 	protected override void DisposeWindow()
 	{
-		_demo?.Dispose();
+		_sample?.Dispose();
 		base.DisposeWindow();
 	}
 
 	[RendererFact]
-	public void TheQuestionAppearsWhenTheDemoIsOpened()
+	public void TheQuestionAppearsWhenTheSampleIsOpened()
 	{
 		Run(0.3);
 		Assert.Null(Permissions.NextQuestion);
@@ -43,9 +43,9 @@ public sealed class DemoPluginTests : IpcTestBase
 
 		Open();
 
-		Assert.Equal("Browsingway Demo", Permissions.NextQuestion?.Name);
-		Assert.All(Pages.Pages, p => Assert.Equal(_demoName, p.Owner));
-		AllowDemo();
+		Assert.Equal("Browsingway Sample", Permissions.NextQuestion?.Name);
+		Assert.All(Pages.Pages, p => Assert.Equal(_sampleName, p.Owner));
+		AllowSample();
 		WaitUntil(() => ClicksInPage() == "0", "the interface shows the state of the plugin");
 	}
 
@@ -87,7 +87,7 @@ public sealed class DemoPluginTests : IpcTestBase
 		Assert.NotNull(window.Window);
 		ClickDownUntil(() => Suggestions.Count > 0, startAt: _lastClickY + ImGui.GetFrameHeightWithSpacing());
 		Assert.Equal((true, true, WindowPlacement.Anchored), (window.Options.Window.Locked, window.Options.Window.ClickThrough, window.Options.Window.Placement));
-		Assert.Equal("Browsingway Demo", Suggestions[0].Plugin);
+		Assert.Equal("Browsingway Sample", Suggestions[0].Plugin);
 	}
 
 	[RendererFact]
@@ -103,8 +103,8 @@ public sealed class DemoPluginTests : IpcTestBase
 
 		Assert.Empty(Pages.Pages);
 		Assert.Empty(WindowSystem.Windows);
-		Assert.False(Dalamud.RunCommand("/bwdemo"));
-		Assert.Equal([], Dalamud.Ipc.GetSubscribedChannels(_demoName));
+		Assert.False(Dalamud.RunCommand("/bwsample"));
+		Assert.Equal([], Dalamud.Ipc.GetSubscribedChannels(_sampleName));
 
 		// The answer of the user is still valid after an update
 		Load();
@@ -131,28 +131,28 @@ public sealed class DemoPluginTests : IpcTestBase
 		OpenAndAllow();
 		GeneralSettingsTab settings = new(Config, Permissions);
 
-		settings._pluginPermissions[_demoName] = false;
+		settings._pluginPermissions[_sampleName] = false;
 		Run(0.1);
 		Assert.NotEmpty(Pages.Pages);
 		settings.ApplyChanges();
 		Run(0.1);
 		Assert.Empty(Pages.Pages);
 
-		settings._pluginPermissions[_demoName] = true;
+		settings._pluginPermissions[_sampleName] = true;
 		settings.ApplyChanges();
 		UseLocalWebsite();
 		WaitUntil(() => ClicksInPage() == "0", "the interface is back");
 	}
 
 	[RendererFact]
-	public void TheDemoSurvivesARestartOfBrowsingway()
+	public void TheSampleSurvivesARestartOfBrowsingway()
 	{
 		OpenAndAllow();
 		Interface.ExecuteJs("document.getElementById('click').click()");
 		WaitUntil(() => ClicksInPage() == "1", "the click is counted");
 
 		Ipc.Dispose();
-		Pages.RemoveAll(_demoName);
+		Pages.RemoveAll(_sampleName);
 		Run(0.3);
 		Assert.Empty(Pages.Pages);
 
@@ -167,20 +167,20 @@ public sealed class DemoPluginTests : IpcTestBase
 	private WebPage Interface => Pages.Pages.Single(p => p.Options.Folder != null);
 	private float _lastClickY;
 
-	private void Load() => _demo = new DemoPlugin(Dalamud.CreatePluginInterface(_demoName, "Browsingway Demo", DevPaths.DemoDir), Dalamud.Services.Framework,
+	private void Load() => _sample = new SamplePlugin(Dalamud.CreatePluginInterface(_sampleName, "Browsingway Sample", DevPaths.SampleDir), Dalamud.Services.Framework,
 		Dalamud.Services.PluginLog, Dalamud.Services.CommandManager);
 
 	private void Unload()
 	{
-		_demo!.Dispose();
-		_demo = null;
-		Dalamud.ReportPluginChange(PluginListInvalidationKind.Unloaded, _demoName);
+		_sample!.Dispose();
+		_sample = null;
+		Dalamud.ReportPluginChange(PluginListInvalidationKind.Unloaded, _sampleName);
 		Run(0.1);
 	}
 
 	private void Open()
 	{
-		Assert.True(Dalamud.RunCommand("/bwdemo"));
+		Assert.True(Dalamud.RunCommand("/bwsample"));
 		Run(0.1);
 		UseLocalWebsite();
 	}
@@ -188,11 +188,11 @@ public sealed class DemoPluginTests : IpcTestBase
 	private void OpenAndAllow()
 	{
 		Open();
-		AllowDemo();
+		AllowSample();
 		WaitUntil(() => ClicksInPage() == "0", "the interface is loaded");
 	}
 
-	private void AllowDemo() => Permissions.Set(new CallingPlugin(_demoName, "Browsingway Demo"), true);
+	private void AllowSample() => Permissions.Set(new CallingPlugin(_sampleName, "Browsingway Sample"), true);
 
 	/// <summary>
 	/// Tests should not depend on the internet. Changes are sent with a delay, so the original address is never opened.
@@ -222,7 +222,7 @@ public sealed class DemoPluginTests : IpcTestBase
 		return result;
 	}
 
-	private static ImGuiWindowPtr Window => ImGuiP.FindWindowByName("Browsingway Demo###BrowsingwayDemo");
+	private static ImGuiWindowPtr Window => ImGuiP.FindWindowByName("Browsingway Sample###BrowsingwaySample");
 
 	private unsafe void SelectTab(int index)
 	{

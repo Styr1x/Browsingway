@@ -1,6 +1,6 @@
 using Browsingway.Common;
 using Browsingway.Common.Ipc;
-using Browsingway.DevSupport;
+using Browsingway.Dev.Support;
 using Browsingway.Services;
 using Browsingway.UI;
 using System.Diagnostics;

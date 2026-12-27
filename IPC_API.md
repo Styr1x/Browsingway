@@ -16,7 +16,7 @@ page = client.CreatePage(new PageOptions { Url = "https://dalamud.dev" });
 page.Draw(new Vector2(800, 600));
 ```
 
-[`Browsingway.Demo`](Browsingway.Demo) is a complete plugin with an example for everything.
+[`Browsingway.SamplePlugin`](Browsingway.SamplePlugin) is a complete plugin with an example for everything.
 
 Without the client file, the same looks like this:
 

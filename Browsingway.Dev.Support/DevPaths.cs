@@ -1,14 +1,14 @@
 using Browsingway.Services;
 
-namespace Browsingway.DevSupport;
+namespace Browsingway.Dev.Support;
 
 public static class DevPaths
 {
 	/// <summary>Build output of the plugin, contains the renderer.</summary>
 	public static string PluginDir { get; } = Path.Combine(FindSolutionDir(), "out");
 
-	/// <summary>Build output of the demo plugin, it is only built in debug builds.</summary>
-	public static string DemoDir { get; } = Path.Combine(FindSolutionDir(), "Browsingway.Demo", "bin", "x64", "Debug");
+	/// <summary>Build output of the sample plugin, it is only built in debug builds.</summary>
+	public static string SampleDir { get; } = Path.Combine(FindSolutionDir(), "Browsingway.SamplePlugin", "bin", "x64", "Debug");
 
 	/// <summary>
 	/// Config directory of the installed plugin. Only used to read the CEF binaries, never write to it.

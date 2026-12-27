@@ -9,13 +9,13 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Browsingway", "Browsingway\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Browsingway.Renderer", "Browsingway.Renderer\Browsingway.Renderer.csproj", "{0CB35073-17D4-44ED-8442-64E7B8B428A5}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Browsingway.DevSupport", "Browsingway.DevSupport\Browsingway.DevSupport.csproj", "{6A0D3C52-6C2B-4E0C-9C55-3B1E2E7B5D01}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Browsingway.Dev.Support", "Browsingway.Dev.Support\Browsingway.Dev.Support.csproj", "{6A0D3C52-6C2B-4E0C-9C55-3B1E2E7B5D01}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Browsingway.Tests", "Browsingway.Tests\Browsingway.Tests.csproj", "{B7B0C0E4-0B0E-4C5C-8E0B-7F5B0C9B6A02}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Browsingway.DevHost", "Browsingway.DevHost\Browsingway.DevHost.csproj", "{3E6C6F0B-52B4-4E0B-8D43-2C6A7E1F4C03}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Browsingway.Dev.Host", "Browsingway.Dev.Host\Browsingway.Dev.Host.csproj", "{3E6C6F0B-52B4-4E0B-8D43-2C6A7E1F4C03}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Browsingway.Demo", "Browsingway.Demo\Browsingway.Demo.csproj", "{5D1E7C2A-93B6-4F0D-8A57-1C4E9B2F6D04}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Browsingway.SamplePlugin", "Browsingway.SamplePlugin\Browsingway.SamplePlugin.csproj", "{5D1E7C2A-93B6-4F0D-8A57-1C4E9B2F6D04}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

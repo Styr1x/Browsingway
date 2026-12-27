@@ -2,7 +2,7 @@ using Dalamud.Interface.Windowing;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
-namespace Browsingway.DevSupport;
+namespace Browsingway.Dev.Support;
 
 /// <summary>
 /// Services that Dalamud's ImGui backend and its window system wait for. Without them they would hang.

@@ -1,4 +1,4 @@
-using Browsingway.DevSupport;
+using Browsingway.Dev.Support;
 using Dalamud.Bindings.ImGui;
 using System.Collections.Concurrent;
 using System.Drawing;
@@ -8,7 +8,7 @@ using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using PixelFormat = System.Drawing.Imaging.PixelFormat;
 
-namespace Browsingway.DevHost;
+namespace Browsingway.Dev.Host;
 
 /// <summary>
 /// Takes the place of the game window: owns the D3D11 device and passes messages to Dalamud's backend.

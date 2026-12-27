@@ -3,7 +3,7 @@ using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.DirectX.DirectX;
 
-namespace Browsingway.DevSupport;
+namespace Browsingway.Dev.Support;
 
 /// <summary>
 /// D3D11 device that takes the place of the game's device.

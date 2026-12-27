@@ -2,7 +2,7 @@ using BrowsingwayApi;
 using Dalamud.Bindings.ImGui;
 using System.Numerics;
 
-namespace Browsingway.Demo.Examples;
+namespace Browsingway.SamplePlugin.Examples;
 
 /// <summary>
 /// The free way: the picture of a page is a normal texture, you can draw it wherever and in whatever shape you like.

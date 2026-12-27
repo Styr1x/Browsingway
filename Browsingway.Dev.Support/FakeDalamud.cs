@@ -15,7 +15,7 @@ using Dalamud.Plugin.Ipc;
 using Dalamud.Plugin.Services;
 using System.Collections.Concurrent;
 
-namespace Browsingway.DevSupport;
+namespace Browsingway.Dev.Support;
 
 /// <summary>
 /// The part of Dalamud the plugin uses, with a game state that can be changed by hand.

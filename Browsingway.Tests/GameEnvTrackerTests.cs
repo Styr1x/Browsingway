@@ -1,4 +1,4 @@
-using Browsingway.DevSupport;
+using Browsingway.Dev.Support;
 using Browsingway.Services;
 using Dalamud.Game.ClientState.Conditions;
 

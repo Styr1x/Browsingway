@@ -1,5 +1,5 @@
 using Browsingway.Common.Ipc;
-using Browsingway.DevSupport;
+using Browsingway.Dev.Support;
 using Browsingway.Services;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;

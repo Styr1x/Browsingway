@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json.Nodes;
 
-namespace Browsingway.Demo.Examples;
+namespace Browsingway.SamplePlugin.Examples;
 
 /// <summary>
 /// An interface made with HTML that belongs to the plugin. The files are in the folder "web". Both sides send each other messages.

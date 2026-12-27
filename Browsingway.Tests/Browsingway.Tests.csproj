@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-	<Import Project="..\Browsingway.DevSupport\DalamudRuntime.props" />
+	<Import Project="..\Browsingway.Dev.Support\DalamudRuntime.props" />
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
@@ -14,9 +14,9 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\Browsingway.DevSupport\Browsingway.DevSupport.csproj" />
+		<ProjectReference Include="..\Browsingway.Dev.Support\Browsingway.Dev.Support.csproj" />
 		<!-- Contains its own copy of the client, like every other plugin -->
-		<ProjectReference Include="..\Browsingway.Demo\Browsingway.Demo.csproj" Aliases="demo" />
+		<ProjectReference Include="..\Browsingway.SamplePlugin\Browsingway.SamplePlugin.csproj" Aliases="sample" />
 	</ItemGroup>
 
 	<!-- Plugin authors copy this file, so it has to compile on its own -->

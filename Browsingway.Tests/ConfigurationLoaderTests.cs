@@ -1,4 +1,4 @@
-using Browsingway.DevSupport;
+using Browsingway.Dev.Support;
 using Browsingway.Services;
 using Browsingway.UI.Windows;
 using Newtonsoft.Json;

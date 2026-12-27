@@ -4,7 +4,7 @@ using Dalamud.Plugin.Ipc.Exceptions;
 using System.Collections.Concurrent;
 using System.Reflection;
 
-namespace Browsingway.DevSupport;
+namespace Browsingway.Dev.Support;
 
 /// <summary>
 /// Stand-in for the IPC functions of Dalamud. Connects all plugin interfaces that use the same object.

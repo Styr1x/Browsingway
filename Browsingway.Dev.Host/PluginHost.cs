@@ -1,24 +1,23 @@
-using Browsingway.Demo;
-using Browsingway.DevSupport;
+using Browsingway.Dev.Support;
 using Dalamud.Plugin;
 
-namespace Browsingway.DevHost;
+namespace Browsingway.Dev.Host;
 
 /// <summary>
 /// Loads and unloads the plugins like Dalamud does it.
 /// </summary>
 internal sealed class PluginHost(FakeDalamud dalamud) : IDisposable
 {
-	private const string _demoName = "Browsingway.Demo";
+	private const string _sampleName = "Browsingway.SamplePlugin";
 
 	private Plugin? _browsingway;
-	private DemoPlugin? _demo;
+	private SamplePlugin.Plugin? _sample;
 
 	/// <summary>Whether Browsingway should be loaded, happens with the next <see cref="Update"/>.</summary>
 	public bool IsBrowsingwayEnabled { get; set; } = true;
 
-	/// <summary>Whether the demo should be loaded, happens with the next <see cref="Update"/>.</summary>
-	public bool IsDemoEnabled { get; set; } = true;
+	/// <summary>Whether the sample should be loaded, happens with the next <see cref="Update"/>.</summary>
+	public bool IsSampleEnabled { get; set; } = true;
 
 	/// <summary>
 	/// Must not be called while ImGui draws, the frame still needs the textures.
@@ -31,19 +30,19 @@ internal sealed class PluginHost(FakeDalamud dalamud) : IDisposable
 			_browsingway = IsBrowsingwayEnabled ? new Plugin(dalamud.Services.PluginInterface) : null;
 		}
 
-		if (IsDemoEnabled != (_demo != null))
+		if (IsSampleEnabled != (_sample != null))
 		{
-			if (_demo != null)
+			if (_sample != null)
 			{
-				_demo.Dispose();
-				_demo = null;
-				dalamud.ReportPluginChange(PluginListInvalidationKind.Unloaded, _demoName);
+				_sample.Dispose();
+				_sample = null;
+				dalamud.ReportPluginChange(PluginListInvalidationKind.Unloaded, _sampleName);
 			}
 			else
 			{
-				_demo = new DemoPlugin(dalamud.CreatePluginInterface(_demoName, "Browsingway Demo", DevPaths.DemoDir), dalamud.Services.Framework,
+				_sample = new SamplePlugin.Plugin(dalamud.CreatePluginInterface(_sampleName, "Browsingway Sample", DevPaths.SampleDir), dalamud.Services.Framework,
 					dalamud.Services.PluginLog, dalamud.Services.CommandManager);
-				dalamud.ReportPluginChange(PluginListInvalidationKind.Loaded, _demoName);
+				dalamud.ReportPluginChange(PluginListInvalidationKind.Loaded, _sampleName);
 			}
 		}
 	}
@@ -51,7 +50,7 @@ internal sealed class PluginHost(FakeDalamud dalamud) : IDisposable
 	public void Dispose()
 	{
 		IsBrowsingwayEnabled = false;
-		IsDemoEnabled = false;
+		IsSampleEnabled = false;
 		Update();
 	}
 }

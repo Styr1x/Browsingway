@@ -26,8 +26,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<InternalsVisibleTo Include="Browsingway.DevHost" />
-		<InternalsVisibleTo Include="Browsingway.DevSupport" />
+		<InternalsVisibleTo Include="Browsingway.Dev.Host" />
+		<InternalsVisibleTo Include="Browsingway.Dev.Support" />
 		<InternalsVisibleTo Include="Browsingway.Tests" />
 	</ItemGroup>
 

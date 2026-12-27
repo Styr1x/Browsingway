@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace Browsingway.DevSupport;
+namespace Browsingway.Dev.Support;
 
 /// <summary>
 /// Stand-in for a Dalamud interface. Members without a handler do nothing and return a default value,

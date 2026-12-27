@@ -2,7 +2,7 @@ using BrowsingwayApi;
 using Dalamud.Bindings.ImGui;
 using System.Numerics;
 
-namespace Browsingway.Demo.Examples;
+namespace Browsingway.SamplePlugin.Examples;
 
 /// <summary>
 /// The easy way: a website inside of a normal ImGui window. Mouse and keyboard just work.

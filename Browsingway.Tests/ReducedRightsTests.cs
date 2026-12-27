@@ -1,5 +1,5 @@
 using Browsingway.Common.Ipc;
-using Browsingway.DevSupport;
+using Browsingway.Dev.Support;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;

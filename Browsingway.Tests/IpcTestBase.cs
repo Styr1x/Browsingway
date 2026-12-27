@@ -1,4 +1,4 @@
-using Browsingway.DevSupport;
+using Browsingway.Dev.Support;
 using Browsingway.Services;
 using Browsingway.Services.Pages;
 using Browsingway.UI.Windows;

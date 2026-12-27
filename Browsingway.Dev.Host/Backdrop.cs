@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 
-namespace Browsingway.DevHost;
+namespace Browsingway.Dev.Host;
 
 /// <summary>
 /// Takes the place of the game world, to see what is transparent.

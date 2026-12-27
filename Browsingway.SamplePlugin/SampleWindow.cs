@@ -1,18 +1,18 @@
-using Browsingway.Demo.Examples;
+using Browsingway.SamplePlugin.Examples;
 using BrowsingwayApi;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 using System.Numerics;
 
-namespace Browsingway.Demo;
+namespace Browsingway.SamplePlugin;
 
-internal sealed class DemoWindow : Window
+internal sealed class SampleWindow : Window
 {
 	private readonly BrowsingwayClient _client;
 	private readonly string _webDir;
 	private IExample[] _examples = [];
 
-	public DemoWindow(BrowsingwayClient client, string webDir) : base("Browsingway Demo###BrowsingwayDemo")
+	public SampleWindow(BrowsingwayClient client, string webDir) : base("Browsingway Sample###BrowsingwaySample")
 	{
 		_client = client;
 		_webDir = webDir;

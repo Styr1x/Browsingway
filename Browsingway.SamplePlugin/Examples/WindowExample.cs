@@ -1,7 +1,7 @@
 using BrowsingwayApi;
 using Dalamud.Bindings.ImGui;
 
-namespace Browsingway.Demo.Examples;
+namespace Browsingway.SamplePlugin.Examples;
 
 /// <summary>
 /// Without any drawing: Browsingway shows the page in its own window, like the overlays of the user.
@@ -56,7 +56,7 @@ internal sealed class WindowExample(BrowsingwayClient client) : IExample
 			_window.Opacity = opacity;
 
 			// With a name the window appears at the same place the next time
-			_page ??= client.CreatePage(new PageOptions { Name = "Demo", Html = _html, Window = _window });
+			_page ??= client.CreatePage(new PageOptions { Name = "Sample", Html = _html, Window = _window });
 			_page.Update(new PageOptions { Window = _window });
 		}
 

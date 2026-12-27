@@ -1,4 +1,4 @@
-using Browsingway.DevSupport;
+using Browsingway.Dev.Support;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Style;
 using Newtonsoft.Json;
@@ -8,15 +8,15 @@ using System.Numerics;
 using System.Windows.Forms;
 using TerraFX.Interop.DirectX;
 
-namespace Browsingway.DevHost;
+namespace Browsingway.Dev.Host;
 
 /// <summary>
-/// Runs the plugin and its demo in a normal window, without the game.
+/// Runs the plugin and its sample plugin in a normal window, without the game.
 /// </summary>
 internal static unsafe class Program
 {
 	// Own config and browser cache, the installed plugin is not touched
-	private static string _dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Browsingway.DevHost");
+	private static string _dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Browsingway.Dev.Host");
 	private static string ConfigFile => Path.Combine(_dataDir, "Browsingway.json");
 
 	/// <param name="args">

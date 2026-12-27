@@ -3,7 +3,7 @@
 	<Import Project="DalamudRuntime.props" />
 
 	<ItemGroup>
-		<InternalsVisibleTo Include="Browsingway.DevHost" />
+		<InternalsVisibleTo Include="Browsingway.Dev.Host" />
 		<InternalsVisibleTo Include="Browsingway.Tests" />
 	</ItemGroup>
 

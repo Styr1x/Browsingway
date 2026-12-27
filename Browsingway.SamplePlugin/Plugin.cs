@@ -4,22 +4,22 @@ using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 
-namespace Browsingway.Demo;
+namespace Browsingway.SamplePlugin;
 
 /// <summary>
 /// Shows what other plugins can do with Browsingway. Every file in "Examples" is about one way to show web content.
 /// </summary>
-public sealed class DemoPlugin : IDalamudPlugin
+public sealed class Plugin : IDalamudPlugin
 {
-	private const string _command = "/bwdemo";
+	private const string _command = "/bwsample";
 
 	private readonly IDalamudPluginInterface _pluginInterface;
 	private readonly ICommandManager _commands;
 	private readonly BrowsingwayClient _client;
-	private readonly DemoWindow _window;
-	private readonly WindowSystem _windowSystem = new("BrowsingwayDemo");
+	private readonly SampleWindow _window;
+	private readonly WindowSystem _windowSystem = new("BrowsingwaySample");
 
-	public DemoPlugin(IDalamudPluginInterface pluginInterface, IFramework framework, IPluginLog log, ICommandManager commands)
+	public Plugin(IDalamudPluginInterface pluginInterface, IFramework framework, IPluginLog log, ICommandManager commands)
 	{
 		_pluginInterface = pluginInterface;
 		_commands = commands;
@@ -27,10 +27,10 @@ public sealed class DemoPlugin : IDalamudPlugin
 		// The only thing you need. It doesn't matter whether Browsingway is loaded already.
 		_client = new BrowsingwayClient(pluginInterface, framework, log);
 
-		_window = new DemoWindow(_client, Path.Combine(pluginInterface.AssemblyLocation.DirectoryName!, "web"));
+		_window = new SampleWindow(_client, Path.Combine(pluginInterface.AssemblyLocation.DirectoryName!, "web"));
 		_windowSystem.AddWindow(_window);
 
-		_commands.AddHandler(_command, new CommandInfo((_, _) => _window.Toggle()) { HelpMessage = "Opens the demo of Browsingway." });
+		_commands.AddHandler(_command, new CommandInfo((_, _) => _window.Toggle()) { HelpMessage = "Opens the sample of Browsingway." });
 		_pluginInterface.UiBuilder.Draw += Draw;
 		_pluginInterface.UiBuilder.OpenMainUi += _window.Toggle;
 	}

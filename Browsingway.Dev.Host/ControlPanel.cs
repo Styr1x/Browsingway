@@ -1,4 +1,4 @@
-using Browsingway.DevSupport;
+using Browsingway.Dev.Support;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.Text.SeStringHandling;
@@ -6,7 +6,7 @@ using Dalamud.Game.Text.SeStringHandling.Payloads;
 using System.Collections.Concurrent;
 using System.Numerics;
 
-namespace Browsingway.DevHost;
+namespace Browsingway.Dev.Host;
 
 /// <summary>
 /// Window to change the game state and to run commands.
@@ -97,12 +97,12 @@ internal sealed class ControlPanel
 		if (ImGui.IsItemHovered()) ImGui.SetTooltip("Loads or unloads the plugin");
 
 		ImGui.SameLine();
-		bool isDemoEnabled = _plugins.IsDemoEnabled;
-		if (ImGui.Checkbox("Demo", ref isDemoEnabled)) _plugins.IsDemoEnabled = isDemoEnabled;
+		bool isSampleEnabled = _plugins.IsSampleEnabled;
+		if (ImGui.Checkbox("Sample", ref isSampleEnabled)) _plugins.IsSampleEnabled = isSampleEnabled;
 		if (ImGui.IsItemHovered()) ImGui.SetTooltip("Loads or unloads the plugin that uses the API");
 
 		ImGui.SameLine();
-		if (ImGui.Button("Open demo")) Run("/bwdemo");
+		if (ImGui.Button("Open sample")) Run("/bwsample");
 	}
 
 	private void DrawActions()

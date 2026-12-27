@@ -1,10 +1,10 @@
-using Browsingway.DevSupport;
+using Browsingway.Dev.Support;
 using Dalamud.Interface.Windowing;
 using System.Reflection;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 
-namespace Browsingway.DevHost;
+namespace Browsingway.Dev.Host;
 
 /// <summary>
 /// Dalamud's own ImGui backend, so drawing and input behave like in the game.

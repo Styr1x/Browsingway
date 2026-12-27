@@ -275,7 +275,7 @@ page = client.CreatePage(new PageOptions { Url = "https://dalamud.dev" });
 page.Draw(new Vector2(800, 600));
 ```
 
-See the [API documentation](IPC_API.md) and the [demo plugin](Browsingway.Demo).
+See the [API documentation](IPC_API.md) and the [sample plugin](Browsingway.SamplePlugin), it has an example for everything.
 
 ### Building Browsingway
 
@@ -285,9 +285,10 @@ You need an installed Dalamud. Tests and the development app also need the Chrom
 dotnet build -c Debug
 ```
 
-- `Browsingway.DevHost` runs the plugin and its demo in a normal window, without the game. Both can be unloaded and loaded again. It uses its own config and browser cache in `%LocalAppData%\Browsingway.DevHost`.
+- `Browsingway.Dev.Host` runs Browsingway and the sample plugin in a normal window, without the game. Both can be unloaded and loaded again. It uses its own config and browser cache in `%LocalAppData%\Browsingway.Dev.Host`.
 - `dotnet test Browsingway.Tests -p:Platform=x64` runs the tests, most of them with the real renderer.
-- To try the demo in the game, add `Browsingway.Demo\bin\x64\Debug\Browsingway.Demo.dll` to the dev plugin locations of Dalamud and use `/bwdemo`.
+- `Browsingway.Dev.Support` contains the stand-ins for Dalamud that the tests and the dev app use.
+- `Browsingway.SamplePlugin` shows how to use the API, its [README](Browsingway.SamplePlugin/README.md) explains how to try it in the game.
 - Pages of debug builds can be inspected at `http://localhost:9223` or with `chrome://inspect`.
 - `/bw dev restart` restarts the renderer of debug builds, `/bw dev restart wait` holds it until a debugger is attached.
 
