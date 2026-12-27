@@ -54,6 +54,18 @@ public class ConfigurationMigrationTests
 		return inlay.Hidden || hiddenByCombat || hiddenByPvP ? BaseVisibility.Hidden : BaseVisibility.Visible;
 	}
 
+	/// <summary>
+	/// The user may want to use the overlay again later.
+	/// </summary>
+	[Fact]
+	public void DisabledOverlaysKeepTheirRules()
+	{
+		OverlayConfiguration overlay = Migrate(new InlayConfiguration { Disabled = true, HideOutOfCombat = true, HideInPvP = true, ActOptimizations = true });
+
+		Assert.Equal(3, overlay.VisibilityRules.Count);
+		Assert.All(overlay.VisibilityRules, rule => Assert.True(rule.Enabled));
+	}
+
 	[Fact]
 	public void OverlaySettingsAreKept()
 	{

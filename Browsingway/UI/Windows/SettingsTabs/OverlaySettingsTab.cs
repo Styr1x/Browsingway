@@ -72,8 +72,8 @@ internal partial class OverlaySettingsTab
 	/// </summary>
 	public void AddSuggestion(OverlayConfiguration config, string pluginName)
 	{
-		// The same suggestion again, e.g. the user clicked twice
-		OverlayEditState? state = _editStates.Find(s => s.SuggestedBy == pluginName && s.Name == config.Name);
+		// The same suggestion again, e.g. the user clicked twice. A saved overlay belongs to the user and must not be changed.
+		OverlayEditState? state = _editStates.Find(s => s.SuggestedBy == pluginName && s.Name == config.Name && !_config.Overlays.Exists(o => o.Guid == s.Guid));
 		if (state == null)
 		{
 			state = new OverlayEditState { Guid = config.Guid, SuggestedBy = pluginName };

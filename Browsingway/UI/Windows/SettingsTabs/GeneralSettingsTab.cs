@@ -167,6 +167,8 @@ internal class GeneralSettingsTab
 			"Settings:\n" +
 			"  url <string>            - Set overlay URL\n" +
 			"  visibility <value>      - Set visibility (visible/hidden/disabled)\n" +
+			"  hidden <bool>           - Hide or show the overlay\n" +
+			"  disabled <bool>         - Stop or start the overlay\n" +
 			"  muted <bool>            - Mute/unmute audio\n" +
 			"  locked <bool>           - Lock position/size\n" +
 			"  typethrough <bool>      - Pass keyboard input\n" +

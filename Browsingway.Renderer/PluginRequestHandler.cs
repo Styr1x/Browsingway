@@ -16,6 +16,7 @@ internal sealed record PluginContent(string? Html, string? Folder);
 internal class PluginRequestHandler : RequestHandler
 {
 	private readonly ContentHandler _contentHandler;
+	private readonly ContentHandler _noContentHandler = new(() => null);
 
 	/// <param name="getContent">Gets the current content, null if the page only uses websites.</param>
 	public PluginRequestHandler(Func<PluginContent?> getContent)
@@ -32,7 +33,11 @@ internal class PluginRequestHandler : RequestHandler
 	protected override IResourceRequestHandler? GetResourceRequestHandler(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame, IRequest request,
 		bool isNavigation, bool isDownload, string requestInitiator, ref bool disableDefaultHandling)
 	{
-		return request.Url.StartsWith(PageContent.Address, StringComparison.OrdinalIgnoreCase) ? _contentHandler : null;
+		if (!request.Url.StartsWith(PageContent.Address, StringComparison.OrdinalIgnoreCase)) return null;
+
+		// Websites that are opened or embedded by the plugin must not read its files, e.g. as a script
+		bool isOwnRequest = (isNavigation && frame.IsMain) || SiteFilter.IsSameOrigin(requestInitiator, PageContent.Address);
+		return isOwnRequest ? _contentHandler : _noContentHandler;
 	}
 
 	private class ContentHandler(Func<PluginContent?> getContent) : ResourceRequestHandler

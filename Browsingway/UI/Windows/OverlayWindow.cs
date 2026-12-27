@@ -23,6 +23,8 @@ internal class OverlayWindow : Window, IDisposable
 	private readonly ISharedImmediateTexture? _texErrorIcon;
 	private readonly Action? _onSizeChanged;
 
+	private static readonly Vector2 _defaultSize = new(640, 480);
+
 	private bool _captureCursor;
 	private ImGuiMouseCursor _cursor;
 	private bool _mouseInWindow;
@@ -52,7 +54,7 @@ internal class OverlayWindow : Window, IDisposable
 		_texErrorIcon = _services.TextureProvider.GetFromFile(Path.Combine(pluginDir, "dead.png"));
 
 		// Configure window for borderless appearance
-		Size = new Vector2(640, 480);
+		Size = _defaultSize;
 		SizeCondition = ImGuiCond.FirstUseEver;
 		RespectCloseHotkey = false;
 		DisableWindowSounds = true;
@@ -76,6 +78,21 @@ internal class OverlayWindow : Window, IDisposable
 	}
 
 	/// <summary>
+	/// Gets the size that a hidden overlay is going to have as well as possible. It was never drawn, but its page has to run already.
+	/// </summary>
+	public Vector2? EstimateContentSize()
+	{
+		Vector2 screen = ImGui.GetMainViewport().Size;
+		Vector2 size = _overlayConfig.PositionMode switch
+		{
+			ScreenPositionMode.System => _defaultSize * ImGuiHelpers.GlobalScale,
+			ScreenPositionMode.Fullscreen => screen,
+			_ => screen * new Vector2(_overlayConfig.PositionWidth, _overlayConfig.PositionHeight) / 100f
+		};
+		return size is { X: >= 1, Y: >= 1 } ? size : null;
+	}
+
+	/// <summary>
 	/// Sets the size externally for headless/hidden overlays that don't draw their own window.
 	/// Used by BrowserWindow to set the size of tab overlays.
 	/// </summary>
@@ -88,7 +105,6 @@ internal class OverlayWindow : Window, IDisposable
 
 	private void OnRendererCrashed(object? sender, EventArgs e)
 	{
-		_size = Vector2.Zero;
 		_hasRenderError = true;
 	}
 
@@ -275,9 +291,9 @@ internal class OverlayWindow : Window, IDisposable
 				_ => offsetY
 			};
 			
-			// Position: WorkPos is logical, overlayLeft/Top are physical - don't mix, just use physical directly
+			// Position: relative to the game window. It is only 0,0 as long as other windows can't leave the game (multi-monitor windows of Dalamud).
 			// Size: needs to be in logical pixels (divide by scale)
-			Position = new Vector2(overlayLeft, overlayTop);
+			Position = screen.Pos + new Vector2(overlayLeft, overlayTop);
 			PositionCondition = ImGuiCond.Always;
 			Size = new Vector2(overlayWidth / scale, overlayHeight / scale);
 			SizeCondition = ImGuiCond.Always;

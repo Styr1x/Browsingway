@@ -220,5 +220,12 @@ public class SettingsTests
 		tab.AddSuggestion(suggestion, "Plugin");
 		tab.ApplyChanges();
 		Assert.Equal("https://timers", _config.Overlays[2].Url);
+
+		// Belongs to the user now
+		tab.EditStates[2].Url = "https://mine";
+		tab.ApplyChanges();
+		tab.AddSuggestion(new OverlayConfiguration { Name = "Timers", Url = "https://timers" }, "Plugin");
+		tab.ApplyChanges();
+		Assert.Equal(["https://mine", "https://timers"], _config.Overlays.Skip(2).Select(o => o.Url));
 	}
 }

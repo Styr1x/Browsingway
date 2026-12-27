@@ -79,6 +79,30 @@ public sealed class WebPageTests : UiTest
 		Assert.Equal("script works", Event("message")["message"]!.ToString());
 	}
 
+	/// <summary>
+	/// Scripts and frames don't need permission of the other site, unlike fetch.
+	/// </summary>
+	[RendererFact]
+	public void WebsitesCantReadTheFilesOfThePlugin()
+	{
+		string folder = _directory.CreateSubdirectory("web").FullName;
+		File.WriteAllText(Path.Combine(folder, "secret.js"), "window.secret = true");
+		File.WriteAllText(Path.Combine(folder, "frame.html"), $"<script>fetch('{Server.Url("/framed")}', {{ mode: 'no-cors' }})</script>");
+		File.WriteAllText(Path.Combine(folder, "index.html"), $"<iframe src='{Server.Url("/website")}'></iframe>");
+		Server.Page("/website", """
+			<script src="https://plugin.browsingway/secret.js"></script><iframe src="https://plugin.browsingway/frame.html"></iframe>
+			<script>fetch('/secret-' + window.secret); onload = () => setTimeout(() => fetch('/loaded'), 300)</script>
+			""");
+
+		// Embedded by the plugin, and opened directly
+		WebPage page = Show(new WebPageOptions { Folder = folder });
+		WaitUntil(() => Server.Hits("/loaded") == 1, "the embedded website is loaded");
+		page.ExecuteJs($"location = '{Server.Url("/website")}'");
+		WaitUntil(() => Server.Hits("/loaded") == 2, "the website is open");
+
+		Assert.Equal((2, 0, 0), (Server.Hits("/secret-undefined"), Server.Hits("/secret-true"), Server.Hits("/framed")));
+	}
+
 	[RendererFact]
 	public void FoldersDontGiveAccessToAnythingElse()
 	{

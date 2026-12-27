@@ -130,13 +130,15 @@ internal sealed class OverlayManager : IDisposable
 			// Disabled = browser should not exist in renderer
 			if (overlay.ComputedVisibility == BaseVisibility.Disabled) continue;
 
-			// Window not yet sized
-			var size = overlay.GetContentSize();
-			if (size == null) continue;
-
 			if (!_activeConfigs.TryGetValue(guid, out var config)) continue;
 
 			bool isBrowserTab = _browserTabs.TryGetValue(guid, out string? overlayUrl);
+
+			// Visible windows get their size with the next frame, hidden ones maybe never. The page of a hidden overlay has to run anyway.
+			var size = overlay.GetContentSize();
+			if (size == null && !isBrowserTab && overlay.ComputedVisibility == BaseVisibility.Hidden) size = overlay.EstimateContentSize();
+			if (size == null) continue;
+
 			states.Add(new OverlayState
 			{
 				Guid = guid.ToByteArray(),
@@ -229,11 +231,14 @@ internal sealed class OverlayManager : IDisposable
 
 	internal IReadOnlyDictionary<Guid, OverlayConfiguration> ActiveConfigs => _activeConfigs;
 
-	public int GetOverlayCount() => _overlays.Count;
+	// Without the tabs of the browser window
+	private IEnumerable<OverlayWindow> ConfiguredOverlays => _overlays.Where(o => !_ephemeralOverlays.Contains(o.Key)).Select(o => o.Value);
 
-	public int GetEnabledCount() => _overlays.Values.Count(o => o.ComputedVisibility != BaseVisibility.Disabled);
+	public int GetOverlayCount() => ConfiguredOverlays.Count();
 
-	public int GetVisibleCount() => _overlays.Values.Count(o => o.ComputedVisibility == BaseVisibility.Visible);
+	public int GetEnabledCount() => ConfiguredOverlays.Count(o => o.ComputedVisibility != BaseVisibility.Disabled);
+
+	public int GetVisibleCount() => ConfiguredOverlays.Count(o => o.ComputedVisibility == BaseVisibility.Visible);
 
 	public void RemoveOverlay(Guid guid)
 	{

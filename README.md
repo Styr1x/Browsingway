@@ -196,6 +196,7 @@ Your overlays, their settings and logins are kept. A few things need to be consi
 - **Version 1.x can't read the settings of 2.0.** Browsingway saves your old settings as `Browsingway.1.x.json` in `%AppData%\XIVLauncher\pluginConfigs`. If you want to go back, rename that file to `Browsingway.json` while the game is closed.
 - Half transparent overlays look brighter than before. They were too dark, change the opacity if you liked it that way.
 - If you run a second game, it has its own logins and page settings.
+- The chat command `/bw overlay [name] act` is gone, use a [visibility rule](#visibility-rules) instead. All others still work.
 
 ## Security
 
@@ -228,7 +229,7 @@ The name of the overlay is written without spaces. These settings are available:
 |-------------------------------------------------------------|-----------------------------------|
 | `url`                                                       | address of the website            |
 | `visibility`                                                | `visible`, `hidden`, `disabled`   |
-| `muted`, `locked`, `typethrough`, `clickthrough`, `fullscreen` | `on`, `off`, `toggle`          |
+| `hidden`, `disabled`, `muted`, `locked`, `typethrough`, `clickthrough`, `fullscreen` | `on`, `off`, `toggle` |
 | `reload`                                                    | none, loads the page again        |
 
 For example `/bw overlay DPS clickthrough toggle`.

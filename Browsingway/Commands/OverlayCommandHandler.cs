@@ -65,7 +65,13 @@ internal sealed partial class OverlayCommandHandler
 				handled = TrySetBoolean(args[2], ref targetConfig.Locked);
 				break;
 			case "visibility":
-				handled = TrySetVisibility(args[2], targetConfig, out needsReload);
+				handled = TrySetVisibility(args[2], targetConfig);
+				break;
+			case "hidden":
+				handled = TrySetHidden(args[2], targetConfig);
+				break;
+			case "disabled":
+				handled = TrySetDisabled(args[2], targetConfig);
 				break;
 			case "typethrough":
 				handled = TrySetBoolean(args[2], ref targetConfig.TypeThrough);
@@ -84,7 +90,7 @@ internal sealed partial class OverlayCommandHandler
 				return; // Don't save for reload
 			default:
 				_services.Chat.PrintError(
-					$"Unknown setting '{args[1]}'. Valid settings are: url,visibility,locked,fullscreen,clickthrough,typethrough,muted.");
+					$"Unknown setting '{args[1]}'. Valid settings are: url,visibility,hidden,disabled,locked,fullscreen,clickthrough,typethrough,muted.");
 				return;
 		}
 
@@ -138,9 +144,38 @@ internal sealed partial class OverlayCommandHandler
 		}
 	}
 
-	private bool TrySetVisibility(string value, OverlayConfiguration config, out bool needsReload)
+	// "hidden" and "disabled" were separate settings in 1.x, existing macros still use them
+
+	private bool TrySetHidden(string value, OverlayConfiguration config)
 	{
-		needsReload = true;
+		bool isHidden = config.BaseVisibility == BaseVisibility.Hidden;
+		if (!TrySetBoolean(value, ref isHidden)) return false;
+
+		// Never starts a disabled overlay, same as the visibility rules
+		if (config.BaseVisibility != BaseVisibility.Disabled)
+		{
+			config.BaseVisibility = isHidden ? BaseVisibility.Hidden : BaseVisibility.Visible;
+		}
+
+		return true;
+	}
+
+	private bool TrySetDisabled(string value, OverlayConfiguration config)
+	{
+		bool wasDisabled = config.BaseVisibility == BaseVisibility.Disabled;
+		bool isDisabled = wasDisabled;
+		if (!TrySetBoolean(value, ref isDisabled)) return false;
+
+		if (isDisabled != wasDisabled)
+		{
+			config.BaseVisibility = isDisabled ? BaseVisibility.Disabled : BaseVisibility.Visible;
+		}
+
+		return true;
+	}
+
+	private bool TrySetVisibility(string value, OverlayConfiguration config)
+	{
 		switch (value.ToLowerInvariant())
 		{
 			case "visible":
@@ -154,7 +189,6 @@ internal sealed partial class OverlayCommandHandler
 				return true;
 			default:
 				_services.Chat.PrintError($"Unknown visibility value '{value}'. Valid values are: visible,hidden,disabled.");
-				needsReload = false;
 				return false;
 		}
 	}

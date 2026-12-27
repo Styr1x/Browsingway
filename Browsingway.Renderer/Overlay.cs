@@ -219,8 +219,13 @@ internal class Overlay : IDisposable
 			{
 				_browser.SetZoomLevel(ScaleZoomLevel(_zoom));
 				InjectUserCss(_customCss);
-				InjectUserJs(_customJs);
 			}
+		};
+
+		_browser.FrameLoadEnd += (_, args) =>
+		{
+			// Once per page. LoadingStateChanged is also raised if the page adds an iframe or changes its address.
+			if (args.Frame.IsMain) InjectUserJs(_customJs);
 		};
 
 		_browser.AddressChanged += (_, args) =>
