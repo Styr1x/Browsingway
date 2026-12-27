@@ -336,6 +336,35 @@ public sealed partial class RendererTests : IDisposable
 		Assert.Equal(first.CacheDir + "-2", third.CacheDir);
 	}
 
+	/// <summary>
+	/// The process object was never started then, waiting for it throws.
+	/// </summary>
+	[Fact]
+	public void CacheIsReleasedAfterAFailedRestart()
+	{
+		DirectoryInfo directory = Directory.CreateTempSubdirectory("BrowsingwayTests");
+		string executable = Path.Combine(directory.CreateSubdirectory("renderer").FullName, "Browsingway.Renderer.exe");
+		File.Copy(Path.Combine(Environment.SystemDirectory, "hostname.exe"), executable); // exits immediately
+		DependencyManager dependencies = new(_fixture.Dalamud.Services, DevPaths.PluginDir, DevPaths.InstalledConfigDir);
+		RenderProcessManager manager = new(_fixture.Dalamud.Services, Random.Shared.Next(), directory.FullName, directory.FullName, dependencies, 0);
+		bool hasFailed = false;
+		void OnLog(string line) => hasFailed |= line.Contains("Failed to restart render process");
+		_fixture.Dalamud.LogWritten += OnLog;
+
+		manager.Start();
+		Assert.True(manager.Process.WaitForExit(5000));
+		File.Delete(executable);
+		_fixture.WaitUntil(() => hasFailed, "the restart fails", tick: manager.EnsureRenderProcessIsAlive);
+		_fixture.Dalamud.LogWritten -= OnLog;
+		manager.Dispose();
+
+		using (File.Open(manager.CacheDir + ".lock", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+		{
+		}
+
+		directory.Delete(true);
+	}
+
 	[RendererTheory]
 	[InlineData(false)]
 	[InlineData(true)]

@@ -262,9 +262,15 @@ internal class RenderProcessManager : IDisposable
 		handle.Dispose();
 
 		// Give the process a sec to gracefully shut down, then kill it
-		process.WaitForExit(1000);
-		try { process.Kill(); }
-		catch (InvalidOperationException) { }
+		try
+		{
+			process.WaitForExit(1000);
+			process.Kill();
+		}
+		catch (InvalidOperationException)
+		{
+			// Never started because the last restart has failed
+		}
 	}
 
 	private bool _hasExited = false;
