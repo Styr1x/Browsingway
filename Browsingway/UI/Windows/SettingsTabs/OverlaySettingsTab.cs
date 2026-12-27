@@ -305,7 +305,7 @@ internal partial class OverlaySettingsTab
 		if (isImplicitlyLocked)
 			ImGui.EndDisabled();
 		if (ImGui.IsItemHovered())
-			ImGui.SetTooltip("Lock position and size");
+			ImGui.SetTooltip("Lock position and size.\nClicks on transparent parts go to the game.");
 
 		ImGui.Checkbox("Click Through", ref state.ClickThrough);
 		if (ImGui.IsItemHovered())

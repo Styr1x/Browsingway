@@ -36,6 +36,8 @@ A [Dalamud](https://github.com/goatcorp/Dalamud) plugin. Play in real fullscreen
 4. Click **+**, enter a name and the URL of the website, and click **Save**.
 5. Move the overlay to its place. Turn on **Click Through** as soon as everything fits, then it doesn't catch your mouse anymore.
 
+If you want to use the overlay with the mouse, turn on **Locked** instead. Clicks on fully transparent parts go to the game then, everything else can still be clicked.
+
 ![Settings of an overlay](docs/images/overlay-settings.png)
 
 ### Fixed positions
