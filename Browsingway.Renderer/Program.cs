@@ -92,8 +92,14 @@ internal static class Program
 			_isShuttingDown = true;
 		}
 
-		DxHandler.Shutdown();
+		// Chromium paints until the end, so the device has to be the last one
+		foreach (Overlay overlay in _overlays.Values)
+		{
+			overlay.Dispose();
+		}
+
 		CefHandler.Shutdown();
+		DxHandler.Shutdown();
 	}
 
 	private static void InitializeIpc()

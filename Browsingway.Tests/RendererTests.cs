@@ -1,3 +1,4 @@
+using Browsingway.Common;
 using Browsingway.Common.Ipc;
 using System.Diagnostics;
 using System.Net.Http;
@@ -195,6 +196,83 @@ public sealed partial class RendererTests : IDisposable
 		_fixture.WaitUntil(() => _fixture.ReadyCount > ready, "the new renderer is ready", 20);
 
 		Assert.NotEqual(oldProcess, _fixture.RenderProcess.Process.Id);
+	}
+
+	[RendererTheory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void ChangesBeforeTheBrowserIsReadyAreNotLost(bool hasOwnContent)
+	{
+		List<string> errors = [];
+		void OnLog(string line)
+		{
+			if (line.Contains("Exception")) lock (errors) errors.Add(line);
+		}
+
+		const string First = "<script>browsingway.postMessage('first')</script>";
+		const string Second = "<script>browsingway.postMessage('second')</script>";
+		_server.Page("/early-1", First).Page("/early-2", Second);
+		int loaded = 0;
+		void OnPageEvent(PageEventMessage msg)
+		{
+			if (new Guid(msg.Guid.Span) == _guid && msg.Json.Contains("\"second\"")) Interlocked.Increment(ref loaded);
+		}
+
+		_fixture.Rpc.PageEvent += OnPageEvent;
+		_fixture.Dalamud.LogWritten += OnLog;
+
+		// Everything arrives while the browser is still created
+		OverlayState CreateState(string url) => new()
+		{
+			Guid = _guid.ToByteArray(), Id = ".plugin-Early", Url = hasOwnContent ? PageContent.Address : _server.Url(url), Width = 400, Height = 300, Framerate = 60,
+			Zoom = 100, CustomCss = "", CustomJs = "", Kind = PageKind.Plugin, Transparent = true
+		};
+		if (hasOwnContent) _ = _fixture.Rpc.SetPageContent(_guid, First, null);
+		_ = _fixture.Rpc.SyncOverlays([CreateState("/early-1")]);
+		if (hasOwnContent)
+		{
+			_ = _fixture.Rpc.SetPageContent(_guid, First, null);
+			_ = _fixture.Rpc.SetPageContent(_guid, Second, null);
+		}
+
+		_ = _fixture.Rpc.SyncOverlays([CreateState("/early-2")]);
+
+		_fixture.WaitUntil(() => loaded > 0, "the second page is loaded");
+
+		// The same content again doesn't reload the page
+		if (hasOwnContent) _ = _fixture.Rpc.SetPageContent(_guid, Second, null);
+		_fixture.Run(0.5);
+		_fixture.Dalamud.LogWritten -= OnLog;
+		_fixture.Rpc.PageEvent -= OnPageEvent;
+		Assert.Equal(1, loaded);
+		Assert.Empty(errors);
+	}
+
+	[RendererFact]
+	public void RendererExitsCleanlyWhilePagesArePainted()
+	{
+		_server.Page("/animated", "<body><script>let i = 0; (function f() { document.body.style.background = i++ % 2 ? 'red' : 'blue'; requestAnimationFrame(f) })(); fetch('/animated-started')</script>");
+		for (int round = 0; round < 3; round++)
+		{
+			int hits = _server.Hits("/animated-started");
+			_ = _fixture.Rpc.SyncOverlays(Enumerable.Range(0, 5).Select(i => new OverlayState
+			{
+				Guid = Guid.NewGuid().ToByteArray(), Id = $"Animated {i}", Url = _server.Url("/animated"), Width = 800, Height = 600, Framerate = 144,
+				Zoom = 100, CustomCss = "", CustomJs = "", Transparent = true
+			}).ToList());
+			_fixture.WaitUntil(() => _server.Hits("/animated-started") >= hits + 5, "the pages are painted");
+			_fixture.Run(0.3);
+
+			// The exit code is only available for processes that were opened before
+			using System.Diagnostics.Process process = System.Diagnostics.Process.GetProcessById(_fixture.RenderProcess.Process.Id);
+			_ = process.SafeHandle;
+			int ready = _fixture.ReadyCount;
+			_fixture.RenderProcess.Restart(false);
+			_fixture.WaitUntil(() => _fixture.ReadyCount > ready, "the new renderer is ready", 20);
+
+			// Not killed and not crashed, Chromium could store everything
+			Assert.Equal(0, process.ExitCode);
+		}
 	}
 
 #if DEBUG

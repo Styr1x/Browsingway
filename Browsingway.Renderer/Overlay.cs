@@ -136,7 +136,8 @@ internal class Overlay : IDisposable
 		var requestContextSettings = new RequestContextSettings {CachePath = Path.Combine(CefHandler.RootCachePath, _id), PersistSessionCookies = true};
 		var rc = new RequestContext(requestContextSettings);
 
-		PageBrowser browser = new(_url, rc);
+		string firstUrl = _url;
+		PageBrowser browser = new(firstUrl, rc);
 		_browser = browser;
 		_browser.RenderHandler = RenderHandler;
 		_browser.MenuHandler = new CefMenuHandler();
@@ -182,6 +183,12 @@ internal class Overlay : IDisposable
 			Mute(_muted);
 			Pause(_paused);
 			SetFramerate(_framerate);
+
+			// The address was changed in the meantime
+			if (_url != firstUrl)
+			{
+				_browser.Load(_url);
+			}
 		};
 
 		_browser.LoadingStateChanged += (_, args) =>
@@ -275,6 +282,12 @@ internal class Overlay : IDisposable
 	/// </summary>
 	public void SetContent(PluginContent content)
 	{
+		// The plugin sends it again if it isn't sure that we have it
+		if (content == _content)
+		{
+			return;
+		}
+
 		_content = content;
 		Navigate(PageContent.Address);
 	}
@@ -354,15 +367,21 @@ internal class Overlay : IDisposable
 	{
 		_url = newUrl;
 
+		// Loads it on BrowserInitialized otherwise
+		if (_browser is not { IsBrowserInitialized: true })
+		{
+			return;
+		}
+
 		// If navigating to the current address, force a clean reload
-		if (_browser?.Address == newUrl)
+		if (_browser.Address == newUrl)
 		{
 			_browser.Reload(true);
 			return;
 		}
 
 		// Otherwise load regularly
-		_browser?.Load(newUrl);
+		_browser.Load(newUrl);
 	}
 
 	public void Zoom(float zoom)
