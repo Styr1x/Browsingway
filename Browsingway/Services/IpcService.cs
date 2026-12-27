@@ -279,6 +279,9 @@ internal sealed class IpcService : IDisposable
 		string action = request.GetString("action") ?? throw IpcException.Missing("action");
 		switch (action)
 		{
+			case "navigate":
+				page.Navigate(ReadUrl(request) ?? throw IpcException.Missing("url"));
+				break;
 			case "reload":
 				page.Reload(request.GetBool("ignoreCache") ?? false);
 				break;

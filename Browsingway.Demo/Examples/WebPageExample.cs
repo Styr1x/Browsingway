@@ -1,0 +1,45 @@
+using BrowsingwayApi;
+using Dalamud.Bindings.ImGui;
+using System.Numerics;
+
+namespace Browsingway.Demo.Examples;
+
+/// <summary>
+/// The easy way: a website inside of a normal ImGui window. Mouse and keyboard just work.
+/// </summary>
+internal sealed class WebPageExample : IExample
+{
+	private string _url = "https://dalamud.dev";
+	private string _error = "";
+
+	public WebPageExample(BrowsingwayClient client)
+	{
+		// Websites expect a white background, transparency is made for your own content
+		Page = client.CreatePage(new PageOptions { Url = _url, Transparent = false });
+		Page.Loaded += (url, _) => (_url, _error) = (url, "");
+		Page.LoadFailed += (url, reason) => _error = $"{url} could not be loaded: {reason}";
+
+		// Links to new windows do nothing unless you handle them, we stay in the same page
+		Page.WindowRequested += Page.Navigate;
+	}
+
+	public string Name => "Website";
+	public string Description => "A website in the window of this plugin. Drawing it is a single call per frame.";
+	public BrowsingwayPage Page { get; }
+
+	public void Draw()
+	{
+		if (ImGui.Button("<")) Page.GoBack();
+		ImGui.SameLine();
+		if (ImGui.Button(">")) Page.GoForward();
+		ImGui.SameLine();
+		if (ImGui.Button("Reload")) Page.Reload();
+		ImGui.SameLine();
+		ImGui.SetNextItemWidth(-1);
+		if (ImGui.InputText("##Url", ref _url, 1000, ImGuiInputTextFlags.EnterReturnsTrue)) Page.Navigate(_url);
+
+		if (_error.Length > 0) ImGui.TextColored(new Vector4(1, 0.4f, 0.4f, 1), _error);
+
+		Page.Draw(ImGui.GetContentRegionAvail());
+	}
+}

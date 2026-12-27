@@ -1,0 +1,7 @@
+{
+    "Name": "Browsingway Demo",
+    "Author": "Styr1x",
+    "Punchline": "Shows what other plugins can do with Browsingway.",
+    "Description": "Example for plugin authors, use '/bwdemo' to open it. Needs Browsingway.",
+    "RepoUrl": "https://github.com/Styr1x/Browsingway"
+}

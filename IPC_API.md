@@ -16,7 +16,9 @@ page = client.CreatePage(new PageOptions { Url = "https://dalamud.dev" });
 page.Draw(new Vector2(800, 600));
 ```
 
-Without it, the same looks like this:
+[`Browsingway.Demo`](Browsingway.Demo) is a complete plugin with an example for everything.
+
+Without the client file, the same looks like this:
 
 ```csharp
 var create = PluginInterface.GetIpcSubscriber<string, string>("Browsingway.Page.Create");
@@ -185,12 +187,15 @@ Everything else is optional:
 { "page": "5f0c...", "url": "https://example.com", "muted": true, "window": { "visible": false } }
 ```
 
+A `url` that you have already set does nothing, even if the user has followed a link since then. Use the `navigate` action to go back to it.
+
 ### Page.Action
 
 `Browsingway.Page.Action` - does something once.
 
 | `action`       | More fields       | Description                                                            |
 |----------------|-------------------|------------------------------------------------------------------------|
+| `navigate`     | `url`             | Opens an address, like entering it in a browser.                       |
 | `reload`       | `ignoreCache`     | Loads the page again.                                                  |
 | `back`         |                   | Goes back in the history.                                              |
 | `forward`      |                   | Goes forward in the history.                                           |

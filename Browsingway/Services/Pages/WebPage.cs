@@ -114,6 +114,16 @@ internal sealed class WebPage
 	private void Resize(Vector2 size) =>
 		Update(Options with { Width = Math.Clamp((int)size.X, 1, MaxSize), Height = Math.Clamp((int)size.Y, 1, MaxSize) });
 
+	/// <summary>
+	/// Opens an address, even if it is the one that was requested the last time and the page has moved on since then.
+	/// </summary>
+	public void Navigate(string url)
+	{
+		// Part of the options as well, the next sync would go back otherwise
+		Options = Options with { Url = url, Html = null, Folder = null };
+		Send(_renderProcessManager.Rpc?.Navigate(Id, url));
+	}
+
 	public void ExecuteJs(string js) => Send(_renderProcessManager.Rpc?.ExecuteJs(Id, js));
 
 	public void Reload(bool ignoreCache) => Send(_renderProcessManager.Rpc?.Reload(Id, ignoreCache));

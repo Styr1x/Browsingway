@@ -293,6 +293,13 @@ public sealed class BrowsingwayPage : IDisposable
 	public void PostMessage(object? message) =>
 		RunAction("postMessage", new JsonObject { ["message"] = JsonSerializer.SerializeToNode(message, BrowsingwayClient.JsonOptions) });
 
+	/// <summary>Opens an address, like entering it in a browser.</summary>
+	public void Navigate(string url)
+	{
+		_client.RunOnFrameworkThread(() => Remember(new JsonObject { ["url"] = url }));
+		RunAction("navigate", new JsonObject { ["url"] = url });
+	}
+
 	public void ExecuteJs(string js) => RunAction("executeJs", new JsonObject { ["js"] = js });
 	public void Reload(bool ignoreCache = false) => RunAction("reload", new JsonObject { ["ignoreCache"] = ignoreCache });
 	public void GoBack() => RunAction("back", []);

@@ -1,0 +1,20 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+
+	<!-- Example for plugin authors. Only built in debug builds, never part of the release. -->
+	<PropertyGroup>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<LangVersion>latestmajor</LangVersion>
+		<Version>1.0</Version>
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+
+	<!-- Your own plugin just contains a copy of the file -->
+	<ItemGroup>
+		<Compile Include="..\Browsingway.Client\BrowsingwayClient.cs" Link="BrowsingwayClient.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Include="web\**" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+</Project>

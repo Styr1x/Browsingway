@@ -80,6 +80,28 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 	}
 
 	[RendererFact]
+	public void NavigatingGoesBackToTheSameAddress()
+	{
+		Ipc.Start();
+		Allow();
+		Server.Page("/a", "a").Page("/b", "b");
+		List<string> addresses = [];
+		BrowsingwayPage page = _client.CreatePage(new PageOptions { Url = Server.Url("/a") });
+		page.Loaded += (url, _) => addresses.Add(url);
+		WaitUntil(() => addresses.Count == 1, "the first page is open");
+		page.ExecuteJs("location.href = '/b'");
+		WaitUntil(() => addresses.Count == 2, "the link is open");
+
+		page.Navigate(Server.Url("/a"));
+		WaitUntil(() => addresses.Count == 3, "the first page is open again");
+
+		// No second navigation with the next sync
+		page.Update(new PageOptions { Muted = true });
+		Run(0.8);
+		Assert.Equal([Server.Url("/a"), Server.Url("/b"), Server.Url("/a")], addresses);
+	}
+
+	[RendererFact]
 	public void PagesCanBeUsedAsTexture()
 	{
 		Ipc.Start();

@@ -35,6 +35,7 @@ public sealed class IpcContractV1Tests : IpcTestBase
 	[InlineData("Page.Update", """{ "page": "$" }""", """{ "success": true }""")]
 	[InlineData("Page.Update", """{ "page": "$", "url": "http://localhost", "muted": true, "window": { "visible": false } }""", """{ "success": true }""")]
 	[InlineData("Page.Update", """{ "page": "$", "window": null }""", """{ "success": true }""")]
+	[InlineData("Page.Action", """{ "page": "$", "action": "navigate", "url": "http://localhost" }""", """{ "success": true }""")]
 	[InlineData("Page.Action", """{ "page": "$", "action": "reload" }""", """{ "success": true }""")]
 	[InlineData("Page.Action", """{ "page": "$", "action": "reload", "ignoreCache": true }""", """{ "success": true }""")]
 	[InlineData("Page.Action", """{ "page": "$", "action": "back" }""", """{ "success": true }""")]

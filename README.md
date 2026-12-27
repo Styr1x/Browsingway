@@ -49,6 +49,7 @@ Building needs an installed Dalamud, tests and the standalone window also need t
 
 - `Browsingway.DevHost` runs the plugin in a normal window, without the game. It uses its own config and browser cache in `%LocalAppData%\Browsingway.DevHost`.
 - `dotnet test Browsingway.Tests -p:Platform=x64` runs the tests, most of them with the real renderer.
+- `Browsingway.Demo` is an example for plugins that use the [API](IPC_API.md). To try it in the game, add `Browsingway.Demo\bin\x64\Debug\Browsingway.Demo.dll` to the dev plugin locations of Dalamud and use `/bwdemo`.
 - Pages of debug builds can be inspected at `http://localhost:9223` or with `chrome://inspect`.
 - `/bw dev restart` restarts the renderer of debug builds, `/bw dev restart wait` holds it until a debugger is attached.
 
