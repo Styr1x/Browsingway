@@ -31,11 +31,25 @@ internal sealed class TestServer : IDisposable
 
 	public void Dispose() => _listener.Close();
 
+	/// <summary>
+	/// Finds a port that is used later. Windows would assign one from 49152 on, where another program can get the same port in the meantime.
+	/// </summary>
 	public static int FindFreePort()
 	{
-		using TcpListener listener = new(IPAddress.Loopback, 0);
-		listener.Start();
-		return ((IPEndPoint)listener.LocalEndpoint).Port;
+		while (true)
+		{
+			int port = Random.Shared.Next(20000, 49152);
+			try
+			{
+				using TcpListener listener = new(IPAddress.Loopback, port);
+				listener.Start();
+				return port;
+			}
+			catch (SocketException)
+			{
+				// Already used or reserved, try another one
+			}
+		}
 	}
 
 	public string Url(string path) => _root + path;
