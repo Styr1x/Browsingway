@@ -8,7 +8,7 @@
 
 A [Dalamud](https://github.com/goatcorp/Dalamud) plugin. Play in real fullscreen (with G-SYNC) and still see everything you need.
 
-[Getting started](#getting-started) | [IINACT and ACT](#iinact-and-act) | [What's new in 2.0](#whats-new-in-20) | [Security](#security) | [Troubleshooting](#troubleshooting) | [For developers](#for-developers)
+[Getting started](#getting-started) | [IINACT and ACT](#iinact-and-act) | [Visibility rules](#visibility-rules) | [What's new in 2.0](#whats-new-in-20) | [Security](#security) | [Troubleshooting](#troubleshooting) | [For developers](#for-developers)
 
 ![Raid timeline, browser and damage meter on top of the game](docs/images/overview.png)
 
@@ -84,17 +84,14 @@ http://proxy.iinact.com/overlay/cactbot/ui/raidboss/raidboss.html?OVERLAY_WS=ws:
 
 ![WSServer of the OverlayPlugin in ACT](https://user-images.githubusercontent.com/569324/148692825-f29e41ae-cec5-4144-974f-394e14ec108a.png)
 
-### Useful settings for these overlays
+### Showing them only when you need them
 
-These replace the "ACT/IINACT optimizations" and the other visibility options of 1.x. Add them with **Add Rule** under **Visibility**:
+In 1.x these were the "ACT/IINACT optimizations", "Hide out of combat" and so on. They are [visibility rules](#visibility-rules) now. Two rules are enough for most overlays, in this order:
 
-| Rule                                               | Effect                                                         |
-|----------------------------------------------------|----------------------------------------------------------------|
-| If NOT **Act Available** then **Disable**          | The overlay only runs together with ACT or IINACT              |
-| If NOT **In Combat** then **Hide** after 10 sec    | The overlay disappears after the fight, but keeps running      |
-| If NOT **In Duty** then **Hide**                   | The overlay is only visible in dungeons, trials, raids etc.    |
-| If **In Pvp** then **Hide**                        | The overlay is hidden in PvP                                   |
-| If NOT **Logged In** then **Disable**              | The overlay doesn't run before you have chosen a character     |
+1. If NOT **In Combat** then **Hide** after 10 sec
+2. If NOT **Act Available** then **Disable**
+
+The overlay disappears 10 seconds after a fight, and only runs together with ACT or IINACT. Use **In Duty** instead of **In Combat** for timelines and callouts, you want to see them before the fight starts.
 
 ### Changing the settings of an overlay page
 
@@ -108,6 +105,59 @@ For cactbot, open its config page in the same way as an overlay or in the browse
 http://proxy.iinact.com/overlay/cactbot/ui/config/config.html?OVERLAY_WS=ws://127.0.0.1:10501/ws
 ```
 
+## Visibility rules
+
+Rules change the visibility of an overlay automatically. You find them under **Visibility** in the settings of the overlay. **Add from preset...** contains the most common ones.
+
+### The three states
+
+| State        | You see it | It runs | Good for                                                                                   |
+|--------------|------------|---------|--------------------------------------------------------------------------------------------|
+| **Visible**  | yes        | yes     |                                                                                            |
+| **Hidden**   | no         | yes     | Coming back immediately. The page keeps its content, and you still hear its sound.         |
+| **Disabled** | no         | no      | Saving memory and CPU. The page is closed and loads again later, logins and settings are kept. |
+
+### How rules work
+
+Browsingway starts with the **Base Visibility** and goes through the rules from top to bottom. Every rule that applies changes the state, all others are skipped. **The last rule that applies wins**, use the arrows to change the order.
+
+| Action      | Effect                                                              |
+|-------------|---------------------------------------------------------------------|
+| **Show**    | Always visible, also starts a disabled overlay                      |
+| **Hide**    | Always hidden. Careful: this also starts a disabled overlay         |
+| **Enable**  | Only starts a disabled overlay, a hidden one stays hidden           |
+| **Disable** | Always disabled                                                     |
+
+| Trigger           | Applies                                                                        |
+|-------------------|--------------------------------------------------------------------------------|
+| **In Combat**     | During a fight                                                                 |
+| **In Duty**       | In dungeons, trials, raids and so on, also between the fights                  |
+| **In Pvp**        | In PvP areas                                                                   |
+| **Act Available** | While ACT or IINACT is running                                                 |
+| **Logged In**     | While you play a character, not on the title screen or in the character selection |
+
+**If NOT** turns the trigger around. With **(+delay)** a rule waits until the trigger has been in this state for some seconds.
+
+### Examples
+
+| What you want                          | Base Visibility | Rules                                                                                      |
+|----------------------------------------|-----------------|--------------------------------------------------------------------------------------------|
+| Only in combat                         | Visible         | If NOT **In Combat** then **Hide**                                                         |
+| In a duty **or** in combat             | Hidden          | 1. If **In Duty** then **Show**<br>2. If **In Combat** then **Show**                       |
+| In a duty **and** in combat            | Visible         | 1. If NOT **In Duty** then **Hide**<br>2. If NOT **In Combat** then **Hide**               |
+| Only in combat, and only with ACT      | Visible         | 1. If NOT **In Combat** then **Hide**<br>2. If NOT **Act Available** then **Disable**      |
+| Music, but not on the title screen     | Visible         | If NOT **Logged In** then **Disable**                                                      |
+
+### Common mistakes
+
+- **The overlay runs although it should be disabled**: a **Hide** or **Show** comes after the **Disable**. Move **Disable** to the end.
+- **The overlay never disappears**: a rule does nothing if it doesn't apply, it is not reversed. "If **In Combat** then **Show**" needs **Hidden** as Base Visibility, or use "If NOT **In Combat** then **Hide**".
+- **You still hear a hidden overlay**: use **Disable** instead of **Hide**, or turn on **Muted**.
+- **The overlay needs a moment to appear**: it was disabled and has to load first. Use **Hide** if it has to be there immediately.
+- **A yellow "!"** in front of a rule means that another rule has the same trigger but does the opposite.
+
+Move the mouse over the **?** at the end of a rule to read it as a sentence. In cutscenes and group pose you don't need any rules, Dalamud hides all plugins there unless you have changed that.
+
 ## What's new in 2.0
 
 Version 2.0 is an extensive rewrite of nearly everything. It has been tested in the game for months, and with a large number of automatic tests.
@@ -115,7 +165,7 @@ Version 2.0 is an extensive rewrite of nearly everything. It has been tested in 
 **New**
 
 - Browser window with tabs
-- Visibility rules instead of a few fixed options
+- [Visibility rules](#visibility-rules) instead of a few fixed options
 - [Fixed positions](#fixed-positions) with a preview, they adapt to the size of the screen
 - Custom JavaScript
 - Web addresses in the chat can be opened with a click (off by default)
