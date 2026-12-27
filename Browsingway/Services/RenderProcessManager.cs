@@ -14,8 +14,6 @@ internal class RenderProcessManager : IDisposable
 	private readonly string _cacheDir;
 	private readonly FileStream? _cacheLock;
 	private readonly DependencyManager _dependencyManager;
-	private readonly string _ipcChannelName;
-	private readonly string _keepAliveHandleName;
 	private readonly int _parentPid;
 	private readonly int _remoteDebuggingPort;
 	private readonly string _pluginDir;
@@ -33,6 +31,8 @@ internal class RenderProcessManager : IDisposable
 	private const int _defaultRemoteDebuggingPort = 0; // off, it would give every local program access to the pages
 #endif
 
+	private string _ipcChannelName;
+	private string _keepAliveHandleName;
 	private DateTime _lastRenderCheck = DateTime.MinValue;
 	private uint _restartCount;
 	private Process _process;
@@ -53,14 +53,13 @@ internal class RenderProcessManager : IDisposable
 		int remoteDebuggingPort = _defaultRemoteDebuggingPort)
 	{
 		_services = services;
-		_keepAliveHandleName = $"BrowsingwayRendererKeepAlive{pid}";
-		_ipcChannelName = $"BrowsingwayRendererIpcChannel{pid}";
 		_dependencyManager = dependencyManager;
 		_pluginDir = pluginDir;
 		(_cacheDir, _cacheLock) = ClaimCacheDir(configDir);
 		_parentPid = pid;
 		_remoteDebuggingPort = remoteDebuggingPort;
 
+		(_ipcChannelName, _keepAliveHandleName) = CreateNames();
 		Rpc = new BrowsingwayRpc(_ipcChannelName);
 
 		_process = SetupProcess();
@@ -68,6 +67,15 @@ internal class RenderProcessManager : IDisposable
 
 	internal Process Process => _process;
 	internal string CacheDir => _cacheDir;
+
+	/// <summary>
+	/// Every render process gets its own names. With Wine a crashed one can stay around and still use the old ones, and the ID of the game is often the same.
+	/// </summary>
+	private (string IpcChannel, string KeepAliveHandle) CreateNames()
+	{
+		string id = $"{_parentPid}-{Guid.NewGuid():N}";
+		return ($"BrowsingwayRendererIpcChannel{id}", $"BrowsingwayRendererKeepAlive{id}");
+	}
 
 	/// <summary>
 	/// Every running game needs its own cache, Chromium can't share it. The first one gets the normal directory.
@@ -208,6 +216,10 @@ internal class RenderProcessManager : IDisposable
 						_services.PluginLog.Error($"Render process crashed - will restart asap (attempt {_restartCount}/{_maxRestarts}).");
 					}
 
+					(_ipcChannelName, _keepAliveHandleName) = CreateNames();
+					Rpc?.Reconnect(_ipcChannelName);
+					if (!_running) return; // the plugin was unloaded meanwhile
+
 					_process = SetupProcess();
 					_restartRequested = false;
 					Launch(_process);
@@ -236,7 +248,7 @@ internal class RenderProcessManager : IDisposable
 		if (!_running) { return; }
 
 		_running = false;
-		ShutDownProcess(_process);
+		ShutDownProcess(_process, _keepAliveHandleName);
 	}
 
 	/// <summary>
@@ -252,14 +264,15 @@ internal class RenderProcessManager : IDisposable
 		_restartRequested = true;
 
 		Process process = _process;
-		Task.Run(() => ShutDownProcess(process));
+		string keepAliveHandleName = _keepAliveHandleName;
+		Task.Run(() => ShutDownProcess(process, keepAliveHandleName));
 		return true;
 	}
 
-	private void ShutDownProcess(Process process)
+	private static void ShutDownProcess(Process process, string keepAliveHandleName)
 	{
 		// Grab the handle the process is waiting on and open it up
-		EventWaitHandle handle = new(false, EventResetMode.ManualReset, _keepAliveHandleName);
+		EventWaitHandle handle = new(false, EventResetMode.ManualReset, keepAliveHandleName);
 		handle.Set();
 		handle.Dispose();
 

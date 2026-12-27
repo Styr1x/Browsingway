@@ -201,6 +201,20 @@ public sealed partial class RendererTests : IDisposable
 		Assert.NotEqual(oldProcess, _fixture.RenderProcess.Process.Id);
 	}
 
+	[RendererFact]
+	public void CrashedRendererGetsReplaced()
+	{
+		int ready = _fixture.ReadyCount;
+
+		_fixture.RenderProcess.Process.Kill();
+		_fixture.WaitUntil(() => _fixture.ReadyCount > ready, "the new renderer is ready", 20);
+
+		// Messages arrive in both directions
+		Track();
+		Sync("/after-crash");
+		_fixture.WaitUntil(() => _url == _server.Url("/after-crash"), "the page is open");
+	}
+
 	/// <summary>
 	/// The tone is not audible, but Windows can still measure it.
 	/// </summary>

@@ -13,7 +13,7 @@ namespace Browsingway.Common;
 /// </summary>
 public class RpcBase : IDisposable
 {
-	private readonly RpcBuffer _buffer;
+	private volatile RpcBuffer _buffer;
 
 	// The buffer blocks the caller once it is full, e.g. if the other side hangs or is stopped at a breakpoint.
 	// Messages are therefore sent from a separate thread, the game must never wait for the renderer.
@@ -21,13 +21,27 @@ public class RpcBase : IDisposable
 
 	protected RpcBase(string name)
 	{
+		_buffer = CreateBuffer(name);
+		new Thread(SendLoop) { IsBackground = true, Name = $"{name} sender" }.Start();
+	}
+
+	/// <summary>
+	/// Starts over with a new name. Messages the other side hasn't read yet are lost, the event handlers stay.
+	/// </summary>
+	public void Reconnect(string name)
+	{
+		RpcBuffer old = _buffer;
+		_buffer = CreateBuffer(name);
+		old.Dispose(); // also releases the sender if it waits for space
+	}
+
+	private RpcBuffer CreateBuffer(string name)
+	{
 		// Without Ordered every message is handled in its own task, so they can overtake each other (e.g. keys while typing)
-		_buffer = new RpcBuffer(name, (msgId, data) =>
+		return new RpcBuffer(name, (msgId, data) =>
 		{
 			HandleCall(RpcCall.Serializer.Parse(data));
 		}, new RpcBufferOptions { Dispatch = RpcDispatch.Ordered });
-
-		new Thread(SendLoop) { IsBackground = true, Name = $"{name} sender" }.Start();
 	}
 
 	private void SendLoop()
