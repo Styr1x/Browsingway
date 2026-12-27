@@ -1,66 +1,240 @@
-Browsingway
-===========
+<div align="center">
 
-Dalamud plugin for rendering browser overlays in-game.
+<img src="Browsingway/images/icon.png" width="128" alt="Browsingway">
 
-Enables you to play in fullscreen (and G-SYNC) while having access to e.g. ACT overlays.
+# Browsingway
 
-This project is a fork off ackwell's BrowserHost plugin (https://github.com/ackwell/BrowserHost). The original scope of the project was to add Endwalker support and nothing more. However since then a few new features and improvements have been added:
+**Web pages inside of Final Fantasy XIV: ACT and IINACT overlays, videos, guides, or any other website.**
 
-* DPI awareness
-    * The displayed browser overlays are scaled correctly in regards to your display's dpi. This essentially means you get the same sized output as you get from your browser.
-* Zoom support
-    * Overlays can be zoomed in and out to make them smaller and bigger, same way your browser's zoom works.
-* Opacity support
-    * Make your overlays as transparent as you like.
-* Framerate configurable
-    * The rendering framerate for each individual overlay can now be set.
-* Disable support
-    * Completly disable an overlay without deleting it.
-* Mute support
-   * Can mute specific overlays.
-* ACT optimizations
-   * Optimizes the overlay handling for ACT overlays. Also enables and disables them depending on if ACT itself is running.
-* Updated Chromium version
-    * 108.0.5359.125
-* Project cleanup
-    * Everything now uses .net 7
-    * Nullable enabled
-    * DalamudPackager for easier deployment
-    * Some source cleanups
-* Minor stability improvements
+A [Dalamud](https://github.com/goatcorp/Dalamud) plugin. Play in real fullscreen (with G-SYNC) and still see everything you need.
 
+[Getting started](#getting-started) | [IINACT and ACT](#iinact-and-act) | [What's new in 2.0](#whats-new-in-20) | [Security](#security) | [Troubleshooting](#troubleshooting) | [For developers](#for-developers)
 
-### Future (Roadmap)
-The initial release focused on making the overlays work again, the focus now rests on rewriting core parts to make the plugin more robust and easier to maintain.
+![Raid timeline, browser and damage meter on top of the game](docs/images/overview.png)
 
-You can also open an issue for new feature requests.
+<sub>All pictures show the development app with sample data.</sub>
 
-## ACT support ##
-For ACT overlays to work correctly the overlay WSServer has to be enabled. ACT also provides an URL generator that will create the correct URLs to use within Browsingway:
+</div>
 
-![image](https://user-images.githubusercontent.com/569324/148692825-f29e41ae-cec5-4144-974f-394e14ec108a.png)
+## Features
 
-You might also want to enable 'ACT optimizations' inside Browsingway for the specifc overlays, this will also enable and disable them automatically if ACT is running or not running.
+- **Overlays**: any website as part of the game, with its own size, position, zoom, opacity and framerate
+- **Fixed positions**: attach overlays to a corner or side of the screen, they adapt to its size
+- **Browser window**: a small browser with tabs, right in the game
+- **Visibility rules**: show, hide or stop overlays in combat, in PvP or while ACT is running
+- **Click-through**: overlays only get in the way if you want them to
+- **Custom CSS and JavaScript** for every overlay
+- **Made for ACT and IINACT**: overlays can start and stop together with them
+- **Current Chromium** with GPU acceleration, in its own process
+- **API** for other plugins that want to show web content
 
-## Development ##
+## Getting started
 
-Building needs an installed Dalamud, tests and the standalone window also need the CEF files of the installed plugin.
+1. Open the plugin installer with `/xlplugins`, search for **Browsingway** and install it.
+2. Browsingway asks to download Chromium once, about 200 MB. Click **Install missing dependencies** and wait until it is done.
+3. Open the settings with `/bw config` and select the **Overlays** tab.
+4. Click **+**, enter a name and the URL of the website, and click **Save**.
+5. Move the overlay to its place. Turn on **Click Through** as soon as everything fits, then it doesn't catch your mouse anymore.
+
+![Settings of an overlay](docs/images/overlay-settings.png)
+
+### Fixed positions
+
+Overlays are normal windows by default, you move and resize them with the mouse. If you want them to stay in exactly the same place, attach them to the screen under **Positioning**:
+
+![Position settings with a preview, and the overlay in the same place on the screen](docs/images/position.png)
+
+- Choose a corner, a side or the center as **Mode**, or click one of the small squares in the preview. **Fullscreen** covers the whole screen.
+- Set the distance to that point and the size. The blue area in the **Preview** shows where the overlay is going to be, click **Save** to move it there.
+- All values are percentages of the screen. If the size of the game changes, e.g. with another resolution or in window mode, the overlay moves and resizes automatically. An overlay in the bottom right corner stays there.
+
+### Browser window
+
+`/bw browser` opens the browser window. It is independent from your overlays, use it for guides, videos and so on.
+
+![Browser window](docs/images/browser.png)
+
+## IINACT and ACT
+
+Both provide the data for damage meters, timelines and callouts, Browsingway shows them. You only need one of the two.
+
+### IINACT
+
+[IINACT](https://github.com/marzent/IINACT) is a Dalamud plugin as well, so there is no other program to start.
+
+1. Install IINACT, see its [installation guide](https://www.iinact.com/installation/).
+2. Enter `/iinact` in the chat.
+3. Choose one of the overlays under **Overlay URI generator** and copy the text next to **URI**.
+4. In `/bw config`, add an overlay and paste the text as its URL.
+
+The URL looks like this:
+
+```
+http://proxy.iinact.com/overlay/cactbot/ui/raidboss/raidboss.html?OVERLAY_WS=ws://127.0.0.1:10501/ws
+```
+
+### ACT
+
+1. Install [ACT](https://advancedcombattracker.com/) with the [OverlayPlugin](https://overlayplugin.github.io/docs/setup/).
+2. In ACT, open **Plugins** > **OverlayPlugin WSServer** > **Stream/Local Overlay** and click **Start**.
+3. Choose an overlay in the **URL Generator** at the bottom and copy the URL.
+4. In `/bw config`, add an overlay and paste the URL.
+
+![WSServer of the OverlayPlugin in ACT](https://user-images.githubusercontent.com/569324/148692825-f29e41ae-cec5-4144-974f-394e14ec108a.png)
+
+### Useful settings for these overlays
+
+These replace the "ACT/IINACT optimizations" and the other visibility options of 1.x. Add them with **Add Rule** under **Visibility**:
+
+| Rule                                               | Effect                                                         |
+|----------------------------------------------------|----------------------------------------------------------------|
+| If NOT **Act Available** then **Disable**          | The overlay only runs together with ACT or IINACT              |
+| If NOT **In Combat** then **Hide** after 10 sec    | The overlay disappears after the fight, but keeps running      |
+| If **In Pvp** then **Hide**                        | The overlay is hidden in PvP                                   |
+
+### Changing the settings of an overlay page
+
+Many overlays have their own settings. Click the settings button of the overlay, or use **Open in Browser** under **Advanced** if it is click-through. The page opens in a tab that shares its settings with the overlay, you can see its name next to the address. Changes in Ember Overlay for example are visible immediately:
+
+![Settings of Ember Overlay next to the overlay](docs/images/page-settings.png)
+
+For cactbot, open its config page in the same way as an overlay or in the browser window:
+
+```
+http://proxy.iinact.com/overlay/cactbot/ui/config/config.html?OVERLAY_WS=ws://127.0.0.1:10501/ws
+```
+
+## What's new in 2.0
+
+Version 2.0 is an extensive rewrite of nearly everything. It has been tested in the game for months, and with a large number of automatic tests.
+
+**New**
+
+- Browser window with tabs
+- Visibility rules instead of a few fixed options
+- [Fixed positions](#fixed-positions) with a preview, they adapt to the size of the screen
+- Custom JavaScript
+- Web addresses in the chat can be opened with a click (off by default)
+- API for other plugins
+
+**Security**
+
+- Updated Chromium to 158
+- Chromium runs with reduced rights: it can't access the memory of the game or change your files
+- The browser window can be limited to sites that you allow
+- Other plugins need your permission to show web content
+
+**Fixed**
+
+- Muted overlays are muted from the start ([#92](https://github.com/Styr1x/Browsingway/issues/92))
+- Crash when closing the game or unloading the plugin ([#94](https://github.com/Styr1x/Browsingway/issues/94))
+- Click-through works with Windows scaling ([#96](https://github.com/Styr1x/Browsingway/issues/96))
+- Several games can run at the same time ([#88](https://github.com/Styr1x/Browsingway/issues/88))
+- A hanging browser doesn't freeze the game anymore
+- Half transparent overlays have the right colors
+- Text can be selected, sliders can be dragged, and fast typing keeps its order
+
+**Updating from 1.x**
+
+Your overlays, their settings and logins are kept. A few things need to be considered:
+
+- **There is no way back without a backup.** Version 1.x can't read the settings of 2.0. If you might want to return, copy `%AppData%\XIVLauncher\pluginConfigs\Browsingway.json` before you update.
+- Half transparent overlays look brighter than before. They were too dark, change the opacity if you liked it that way.
+- If you run a second game, it has its own logins and page settings.
+
+## Security
+
+A browser inside of a game deserves some caution, so this got a lot of attention in 2.0:
+
+- **Reduced rights**: Chromium runs in its own processes with low integrity. Windows then denies access to the memory of the game and changes to anything but the cache of the browser.
+- **Only open allowed sites**: if you enable it, the browser window asks before it opens any other site, including links and redirects.
+- **Separate storage**: every overlay and every plugin has its own cookies, logins and settings.
+- **No access to your PC**: websites in the browser window can't connect to programs on your PC or in your network. The only exceptions are ACT, IINACT and local addresses that you have entered in the URL of an overlay.
+- **Links from chat** are off by default, they come from strangers.
+
+![Question before opening a site that is not allowed](docs/images/blocked-site.png)
+
+Your normal browser is still better protected: Chromium's own sandbox isn't available here, and security updates only come with new versions of Browsingway. Use your normal browser for websites you don't trust.
+
+> [!WARNING]
+> **Never run the game as administrator.** Chromium loses a part of its protection then, and this is not only about Browsingway: every plugin you have installed gets full control over your PC as well. A single bug or a harmful plugin is enough to do serious damage. Neither the game nor Dalamud needs these rights.
+
+## Commands
+
+| Command                                 | Effect                                       |
+|-----------------------------------------|----------------------------------------------|
+| `/bw config`                            | Opens the settings                           |
+| `/bw browser`                           | Opens the browser window                     |
+| `/bw overlay [name] [setting] [value]`  | Changes an overlay, e.g. in a macro          |
+
+The name of the overlay is written without spaces. These settings are available:
+
+| Setting                                                     | Value                             |
+|-------------------------------------------------------------|-----------------------------------|
+| `url`                                                       | address of the website            |
+| `visibility`                                                | `visible`, `hidden`, `disabled`   |
+| `muted`, `locked`, `typethrough`, `clickthrough`, `fullscreen` | `on`, `off`, `toggle`          |
+| `reload`                                                    | none, loads the page again        |
+
+For example `/bw overlay DPS clickthrough toggle`.
+
+## Troubleshooting
+
+**The overlay is there, but shows no data**
+- IINACT: `/iinact` has to show "Listening on 127.0.0.1:10501" next to **WebSocket Server**.
+- ACT: the status of the WSServer has to be **Running**.
+- Click **Reload** in the settings of the overlay, it may have been faster than ACT.
+
+**A cactbot page stays empty**
+- cactbot has to download several megabytes, and the server is sometimes very slow. Wait a moment, then click **Reload**.
+
+**I can't click or move an overlay**
+- Turn off **Click Through** and **Locked** in its settings, and check that the mode under **Positioning** is **System**.
+
+**Something else**
+- Open the log with `/xllog`, filter it by "Browsingway" and create an [issue](https://github.com/Styr1x/Browsingway/issues).
+
+## Linux
+
+Browsingway works on Linux, but this is experimental and *not supported*.
+
+- Newer versions of Dalamud and XIVLauncher.Core include the necessary .NET dependencies. Don't install your own into the Wine/Proton prefix, they can conflict and cause crashes.
+- If the performance is bad, try a more recent version of Proton. Proton-GE 10.27 works well, but others may also. You may need a custom fork of XIVLauncher to change the version.
+- If it stops working after you have changed the Wine/Proton version, delete the contents of `~/.xlcore/pluginConfigs/Browsingway`. Chromium gets installed again with the next start. This also deletes logins and settings of the pages, but not your overlays.
+- If that doesn't help, clear your Wine or Proton prefix in the `Wine` tab of the XIVLauncher settings.
+
+## For developers
+
+### Web content in your own plugin
+
+![Web page as the interface of another plugin](docs/images/plugin-api.png)
+
+Other Dalamud plugins can use Browsingway to show websites or their own HTML interface: inside of an ImGui window, as a texture, or in a window managed by Browsingway. Copy one file into your plugin and start:
+
+```csharp
+client = new BrowsingwayClient(PluginInterface, Framework, Log);
+page = client.CreatePage(new PageOptions { Url = "https://dalamud.dev" });
+
+// Every frame, inside of your ImGui window
+page.Draw(new Vector2(800, 600));
+```
+
+See the [API documentation](IPC_API.md) and the [demo plugin](Browsingway.Demo).
+
+### Building Browsingway
+
+You need an installed Dalamud. Tests and the development app also need the Chromium files of the installed plugin.
+
+```
+dotnet build -c Debug
+```
 
 - `Browsingway.DevHost` runs the plugin and its demo in a normal window, without the game. Both can be unloaded and loaded again. It uses its own config and browser cache in `%LocalAppData%\Browsingway.DevHost`.
 - `dotnet test Browsingway.Tests -p:Platform=x64` runs the tests, most of them with the real renderer.
-- `Browsingway.Demo` is an example for plugins that use the [API](IPC_API.md). To try it in the game, add `Browsingway.Demo\bin\x64\Debug\Browsingway.Demo.dll` to the dev plugin locations of Dalamud and use `/bwdemo`.
+- To try the demo in the game, add `Browsingway.Demo\bin\x64\Debug\Browsingway.Demo.dll` to the dev plugin locations of Dalamud and use `/bwdemo`.
 - Pages of debug builds can be inspected at `http://localhost:9223` or with `chrome://inspect`.
 - `/bw dev restart` restarts the renderer of debug builds, `/bw dev restart wait` holds it until a debugger is attached.
 
-## Linux Support ##
+## Credits
 
-Browsingway works in Linux, but is experimental and *not supported*.
-
-- Newer versions of Dalamud / XIVLauncher.Core include the necessary .NET dependencies, so you should not install your own into the Wine/Proton prefix - they can conflict and cause crashing issues.
-- If you encounter performance issues, try using a more recent version of Proton to run FFXIV. Proton-GE 10.27 works well, but others may also. 
-- You may need to use a custom fork of XIVLauncher in order to change Wine/Proton versions.
-
-### Troubleshooting
-- Delete the contents of `~/.xlcore/pluginConfigs/Browsingway`. This should cause the plugin to reinstall CEF on next launch. This is most likely to help if you've switched Wine/Proton versions since installing CEF (XIVLauncher may do this on its own as part of its own updates, though this is rare.)
-- If your Wine version has changed, you may need to clear your Wine or Proton prefix. This can be done from the `Wine` tab in XIVLauncher's settings.
+Browsingway started as a fork of [BrowserHost](https://github.com/ackwell/BrowserHost) by ackwell. Thanks to everyone who has contributed code, reports and ideas since then.

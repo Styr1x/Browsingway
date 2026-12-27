@@ -1,6 +1,6 @@
 # Browsingway IPC API
 
-> **API version 1, part of Browsingway 2.0. Until 2.0 is released it can still change.**
+> **API version 1, part of Browsingway 2.0.**
 
 With this API other Dalamud plugins can render web content with Browsingway: inside of their own ImGui windows, freely on the screen, or in a window managed by Browsingway.
 
