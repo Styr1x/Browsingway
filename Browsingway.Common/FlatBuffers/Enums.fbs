@@ -45,7 +45,8 @@ enum Cursor : ubyte
 	BrowsingwayNoCapture
 }
 
-enum InputModifier : ubyte (bit_flags)
+// Flags. Not declared as bit_flags: the values would be bit positions then, and None = 0 would become 1.
+enum InputModifier : ubyte
 {
     None = 0,
     Shift = 1,
@@ -53,7 +54,8 @@ enum InputModifier : ubyte (bit_flags)
     Alt = 4
 }
 
-enum MouseButton : uint32 (bit_flags)
+// Flags, see InputModifier
+enum MouseButton : uint32
 {
     None = 0,
     Primary = 1,
