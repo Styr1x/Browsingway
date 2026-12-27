@@ -57,6 +57,8 @@ internal partial class OverlaySettingsTab
 	internal List<OverlayEditState> EditStates => _editStates;
 	internal Guid? SelectedOverlayGuid => _selectedOverlayGuid;
 
+	public event Action<OverlayConfiguration>? OpenInBrowserRequested;
+
 	/// <summary>
 	/// Reloads a single overlay after its config was changed externally. Pending edits to other overlays are kept.
 	/// </summary>
@@ -572,11 +574,12 @@ internal partial class OverlaySettingsTab
 		ImGui.Indent();
 		ImGuiHelpers.ScaledDummy(5);
 
+		// Use the saved URL, an unsaved one would be reverted by the next sync
+		var config = _config.Overlays.Find(o => o.Guid == state.Guid);
+
 		// Action buttons
 		if (ImGui.Button("Reload", new Vector2(UIConstants.ButtonWidth, 0)))
 		{
-			// Use the saved URL, an unsaved one would be reverted by the next sync
-			var config = _config.Overlays.Find(o => o.Guid == state.Guid);
 			if (config != null)
 				_overlayManager.NavigateOverlay(config.Guid, config.Url);
 		}
@@ -591,6 +594,15 @@ internal partial class OverlaySettingsTab
 		}
 		if (ImGui.IsItemHovered())
 			ImGui.SetTooltip("Open browser developer tools");
+
+		ImGui.SameLine();
+
+		if (ImGui.Button("Open in Browser") && config != null)
+		{
+			OpenInBrowserRequested?.Invoke(config);
+		}
+		if (ImGui.IsItemHovered())
+			ImGui.SetTooltip("Open the saved URL in the browser window, to log in or to change settings of the page.\nThe overlay uses the same logins and settings.");
 
 		ImGuiHelpers.ScaledDummy(5);
 

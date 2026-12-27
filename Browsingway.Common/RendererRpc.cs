@@ -57,9 +57,9 @@ public class RendererRpc(string name) : IpcBase(name)
 		await SendCall(new RpcCall() { NavigationBlocked = new NavigationBlockedMessage() { Guid = id.ToByteArray(), Url = url } });
 	}
 
-	public async Task OpenTab(Guid id, string url)
+	public async Task OpenTab(Guid id, string url, string pageUrl)
 	{
-		await SendCall(new RpcCall() { OpenTab = new OpenTabMessage() { Guid = id.ToByteArray(), Url = url } });
+		await SendCall(new RpcCall() { OpenTab = new OpenTabMessage() { Guid = id.ToByteArray(), Url = url, PageUrl = pageUrl } });
 	}
 
 	protected override void HandleCall(RpcCall call)

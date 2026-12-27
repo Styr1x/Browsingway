@@ -154,6 +154,7 @@ public class Plugin : IDalamudPlugin
 			allowedSites);
 
 		_windowSystem.AddWindow(_browserWindow);
+		_settingsWindow.OpenInBrowserRequested += _browserWindow.OpenOverlay;
 
 		_chatLinkHandler = new ChatLinkHandler(_services, _config, _browserWindow.OpenUrl);
 

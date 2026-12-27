@@ -21,6 +21,8 @@ table OverlayState (fs_serializer) {
     Transparent: bool;
     // Page keeps running but is not painted
     Paused: bool;
+    // Only for tabs that share the storage (Id) of an overlay: address of the overlay
+    OverlayUrl: string;
 }
 
 // Sync all overlay states at once (declarative)

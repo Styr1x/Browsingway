@@ -18,7 +18,7 @@ internal sealed class OverlayManager : IDisposable
 	private readonly Dictionary<Guid, OverlayWindow> _overlays = [];
 	private readonly Dictionary<Guid, OverlayConfiguration> _activeConfigs = [];
 	private readonly HashSet<Guid> _ephemeralOverlays = [];
-	private readonly HashSet<Guid> _browserTabs = [];
+	private readonly Dictionary<Guid, string?> _browserTabs = []; // with the address of the overlay they belong to
 	private readonly HashSet<Guid> _pausedTabs = [];
 	private readonly ServiceContainer _services;
 	private readonly RenderProcessManager _renderProcessManager;
@@ -136,6 +136,7 @@ internal sealed class OverlayManager : IDisposable
 
 			if (!_activeConfigs.TryGetValue(guid, out var config)) continue;
 
+			bool isBrowserTab = _browserTabs.TryGetValue(guid, out string? overlayUrl);
 			states.Add(new OverlayState
 			{
 				Guid = guid.ToByteArray(),
@@ -148,9 +149,10 @@ internal sealed class OverlayManager : IDisposable
 				Muted = config.Muted,
 				CustomCss = config.CustomCss ?? "",
 				CustomJs = config.CustomJs ?? "",
-				Kind = _browserTabs.Contains(guid) ? PageKind.BrowserTab : PageKind.Overlay,
-				Transparent = !_browserTabs.Contains(guid),
-				Paused = _pausedTabs.Contains(guid)
+				Kind = isBrowserTab ? PageKind.BrowserTab : PageKind.Overlay,
+				Transparent = !isBrowserTab,
+				Paused = _pausedTabs.Contains(guid),
+				OverlayUrl = overlayUrl
 			});
 		}
 
@@ -347,10 +349,11 @@ internal sealed class OverlayManager : IDisposable
 	/// <summary>
 	/// Adds an ephemeral overlay that is displayed as a tab of the browser window.
 	/// </summary>
-	public Guid AddBrowserTab(OverlayConfiguration config)
+	/// <param name="overlayUrl">Address of the overlay if the tab uses its storage.</param>
+	public Guid AddBrowserTab(OverlayConfiguration config, string? overlayUrl)
 	{
 		Guid guid = AddEphemeralOverlay(config);
-		_browserTabs.Add(guid);
+		_browserTabs.Add(guid, overlayUrl);
 		return guid;
 	}
 
@@ -366,7 +369,7 @@ internal sealed class OverlayManager : IDisposable
 	/// </summary>
 	public void SetBrowserTabState(Guid guid, bool paused, bool muted)
 	{
-		if (!_browserTabs.Contains(guid) || !_activeConfigs.TryGetValue(guid, out var config))
+		if (!_browserTabs.ContainsKey(guid) || !_activeConfigs.TryGetValue(guid, out var config))
 			return;
 
 		bool changed = paused ? _pausedTabs.Add(guid) : _pausedTabs.Remove(guid);

@@ -57,6 +57,17 @@ public static class SiteFilter
 		return host != null && allowedSites.Any(site => host == site || host.EndsWith("." + site, StringComparison.Ordinal));
 	}
 
+	/// <summary>
+	/// Checks if two pages see the same storage, provided that they use the same cache.
+	/// </summary>
+	public static bool IsSameOrigin(string url, string otherUrl)
+	{
+		return GetHost(url) != null
+			&& Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
+			&& Uri.TryCreate(otherUrl, UriKind.Absolute, out Uri? otherUri)
+			&& uri.Scheme == otherUri.Scheme && uri.IdnHost == otherUri.IdnHost && uri.Port == otherUri.Port;
+	}
+
 	private static string? GetHost(string url)
 	{
 		if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))

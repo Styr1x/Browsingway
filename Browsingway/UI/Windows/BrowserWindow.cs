@@ -20,6 +20,11 @@ namespace Browsingway.UI.Windows;
 internal sealed class BrowserTab
 {
 	public Guid OverlayGuid;
+
+	// Set if the tab shares logins and settings with an overlay
+	public OverlayConfiguration? Overlay;
+	public string? OverlayUrl;
+
 	public string Name = "New Tab";
 	public string Url = "about:blank";
 	public string UrlInput = "about:blank";
@@ -131,6 +136,26 @@ internal sealed class BrowserWindow : Window, IDisposable
 		else
 		{
 			OpenTab(url, GetDomainFromUrl(url));
+		}
+	}
+
+	/// <summary>
+	/// Opens the page of an overlay in a tab that shares its logins and settings.
+	/// </summary>
+	public void OpenOverlay(OverlayConfiguration overlay) => OpenOverlayTab(overlay.Url, overlay, overlay.Url);
+
+	private void OpenOverlayTab(string url, OverlayConfiguration overlay, string overlayUrl)
+	{
+		Open();
+		BringToFront();
+		_expandRequested = true;
+
+		// Can't be reused, it has another storage
+		BrowserTab? unusedTab = _tabs.Find(IsUnused);
+		OpenTab(url, GetDomainFromUrl(url), overlay, overlayUrl);
+		if (unusedTab != null)
+		{
+			CloseTab(_tabs.IndexOf(unusedTab));
 		}
 	}
 
@@ -390,6 +415,19 @@ internal sealed class BrowserWindow : Window, IDisposable
 		}
 
 		ImGui.SameLine();
+
+		if (activeTab.Overlay != null)
+		{
+			ImGui.AlignTextToFramePadding();
+			string overlayName = activeTab.Overlay.Name;
+			ImGui.TextColored(new Vector4(0.4f, 0.8f, 1f, 1f), overlayName.Length > 20 ? overlayName[..17] + "..." : overlayName);
+			if (ImGui.IsItemHovered())
+			{
+				ImGui.SetTooltip("This tab uses the logins and settings of this overlay, not those of the other tabs.");
+			}
+
+			ImGui.SameLine();
+		}
 
 		// URL input with styled domain display
 		float urlWidth = ImGui.GetContentRegionAvail().X;
@@ -701,16 +739,16 @@ internal sealed class BrowserWindow : Window, IDisposable
 		OpenTab(GetStartPage(), "New Tab");
 	}
 
-	private bool IsUnused(BrowserTab tab) => tab.Url == GetStartPage() && tab.Name == "New Tab";
+	private bool IsUnused(BrowserTab tab) => tab.Url == GetStartPage() && tab.Name == "New Tab" && tab.Overlay == null;
 
-	internal void OpenTab(string url, string name)
+	internal void OpenTab(string url, string name, OverlayConfiguration? overlay = null, string? overlayUrl = null)
 	{
 		// Create ephemeral overlay with Hidden visibility (renders but doesn't display in its own window)
 		OverlayConfiguration config = new()
 		{
 			Guid = Guid.NewGuid(),
 			Name = "Browser Tab",
-			StorageName = Configuration.BrowserStorageName,
+			StorageName = overlay?.StorageName ?? Configuration.BrowserStorageName,
 			Url = url,
 			Zoom = 100f,
 			Opacity = 100f,
@@ -724,11 +762,13 @@ internal sealed class BrowserWindow : Window, IDisposable
 			CustomJs = ""
 		};
 
-		Guid guid = _overlayManager.AddBrowserTab(config);
+		Guid guid = _overlayManager.AddBrowserTab(config, overlayUrl);
 
 		BrowserTab tab = new()
 		{
 			OverlayGuid = guid,
+			Overlay = overlay,
+			OverlayUrl = overlayUrl,
 			Name = name,
 			Url = url,
 			UrlInput = url
@@ -748,7 +788,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		// Don't close the last tab - instead reset it to "New Tab"
 		if (_tabs.Count == 1)
 		{
-			ResetTab(_tabs[0]);
+			ResetLastTab();
 			return;
 		}
 
@@ -770,10 +810,20 @@ internal sealed class BrowserWindow : Window, IDisposable
 	}
 
 	/// <summary>
-	/// Turns a tab back into a fresh "New Tab".
+	/// Turns the last tab back into a fresh "New Tab".
 	/// </summary>
-	private void ResetTab(BrowserTab tab)
+	private void ResetLastTab()
 	{
+		BrowserTab tab = _tabs[0];
+		if (tab.Overlay != null)
+		{
+			// Has another storage
+			RemoveTab(tab);
+			_tabs.Clear();
+			AddTab();
+			return;
+		}
+
 		string startPage = GetStartPage();
 		tab.Name = "New Tab";
 		tab.Url = startPage;
@@ -807,7 +857,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		// Reset the first tab to "New Tab"
 		if (_tabs.Count > 0)
 		{
-			ResetTab(_tabs[0]);
+			ResetLastTab();
 		}
 
 		_activeTabIndex = 0;
@@ -970,7 +1020,15 @@ internal sealed class BrowserWindow : Window, IDisposable
 		_services.Framework.RunOnFrameworkThread(() =>
 		{
 			Guid guid = new(msg.Guid.Span);
-			if (_tabs.Exists(t => t.OverlayGuid == guid))
+			BrowserTab? tab = _tabs.Find(t => t.OverlayGuid == guid);
+
+			// Settings of an overlay are useless without its storage. Other sites don't belong to the overlay.
+			OverlayConfiguration? overlay = tab != null ? tab.Overlay : _overlayManager.ActiveConfigs.GetValueOrDefault(guid);
+			if (overlay != null && SiteFilter.IsSameOrigin(msg.Url, msg.PageUrl))
+			{
+				OpenOverlayTab(msg.Url, overlay, tab?.OverlayUrl ?? msg.PageUrl);
+			}
+			else if (tab != null)
 			{
 				OpenTab(msg.Url, GetDomainFromUrl(msg.Url));
 			}

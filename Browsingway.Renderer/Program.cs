@@ -239,7 +239,7 @@ internal static class Program
 
 		overlay.OpenTabRequested += (_, url) =>
 		{
-			_ = _rpc.OpenTab(guid, url);
+			_ = _rpc.OpenTab(guid, url, overlay.Address);
 		};
 
 		overlay.NavigationBlocked += (_, url) =>

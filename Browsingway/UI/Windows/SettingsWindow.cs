@@ -40,6 +40,11 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 	private readonly PluginPermissions _permissions;
 	private bool _selectOverlaysTab;
 
+	/// <summary>
+	/// Raised to open the page of an overlay in the browser window.
+	/// </summary>
+	public event Action<OverlayConfiguration>? OpenInBrowserRequested;
+
 	// Layout constants
 	private static float SidebarWidth => 120f * ImGuiHelpers.GlobalScale;
 
@@ -73,6 +78,7 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 		_permissions = permissions;
 		_permissions.Changed += _generalTab.OnPermissionChanged;
 		_overlayTab = new OverlaySettingsTab(_config, _overlayManager, _getActAvailable, _warningTexture);
+		_overlayTab.OpenInBrowserRequested += overlay => OpenInBrowserRequested?.Invoke(overlay);
 
 		SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(600, 400), MaximumSize = new Vector2(1200, 800) };
 

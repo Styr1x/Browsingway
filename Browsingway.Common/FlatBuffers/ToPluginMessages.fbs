@@ -49,4 +49,6 @@ table FaviconMessage (fs_serializer) {
 table OpenTabMessage (fs_serializer) {
     Guid: [ubyte] (required);
     Url: string (required);
+    // The page with the link
+    PageUrl: string (required);
 }

@@ -26,6 +26,7 @@ internal class Overlay : IDisposable
 	private string _customCss;
 	private string _customJs;
 	private readonly PageKind _kind;
+	private readonly string? _overlayUrl;
 	private readonly bool _isTransparent;
 	private volatile PluginContent? _content;
 	private volatile bool _hasLoadError;
@@ -52,12 +53,16 @@ internal class Overlay : IDisposable
 		_customCss = state.CustomCss;
 		_customJs = state.CustomJs;
 		_kind = state.Kind;
+		_overlayUrl = state.OverlayUrl;
 		_isTransparent = state.Transparent;
 		_paused = state.Paused;
 		_content = content;
 		_isSiteAllowed = isSiteAllowed;
 		RenderHandler = renderHandler;
 	}
+
+	/// <summary>Address of the open page.</summary>
+	public string Address => _browser?.Address ?? "";
 
 	/// <summary>
 	/// Checks if a change can't be applied to a running browser.
@@ -135,10 +140,10 @@ internal class Overlay : IDisposable
 	{
 		var requestContextSettings = new RequestContextSettings {CachePath = Path.Combine(CefHandler.RootCachePath, _id), PersistSessionCookies = true};
 		var contextHandler = new RequestContextHandler();
-		if (_kind != PageKind.BrowserTab)
+		if (_kind != PageKind.BrowserTab || _overlayUrl != null)
 		{
 			// Don't replace http:// with https://. Ember Overlay redirects back to http:// then, and Chromium gives up.
-			// Only works with both settings.
+			// Tabs of overlays need the same: the storage depends on it. Only works with both settings.
 			contextHandler.SetPreferenceOnContextInitialized("https_upgrades.policy.upgrades_enabled", false);
 			contextHandler.SetPreferenceOnContextInitialized("https_first_balanced_mode_enabled", false);
 		}
@@ -151,8 +156,10 @@ internal class Overlay : IDisposable
 		_browser.RenderHandler = RenderHandler;
 		_browser.MenuHandler = new CefMenuHandler();
 
-		// Overlays and pages of plugins were chosen on purpose, but the browser can end up on any website
-		_browser.PermissionHandler = new LocalAccessHandler(_kind != PageKind.BrowserTab);
+		// Overlays and pages of plugins were chosen on purpose, but the browser can end up on any website.
+		// Chromium remembers the answer, so tabs of an overlay must not deny something that the overlay needs.
+		_browser.PermissionHandler = new LocalAccessHandler(origin =>
+			_kind != PageKind.BrowserTab || (_overlayUrl != null && SiteFilter.IsSameOrigin(origin, _overlayUrl)));
 
 		var displayHandler = new DisplayHandler();
 		displayHandler.TitleChanged += (_, title) => TitleChanged?.Invoke(this, title);

@@ -454,20 +454,23 @@ public sealed partial class RendererTests : IDisposable
 	[InlineData(PageKind.Plugin, FakeWebsite.InsecureUrl, true, true)]
 	[InlineData(PageKind.BrowserTab, FakeWebsite.Url, true, true)]
 	[InlineData(PageKind.BrowserTab, FakeWebsite.InsecureUrl, true, true)]
+	[InlineData(PageKind.BrowserTab, FakeWebsite.InsecureUrl, true, true, FakeWebsite.InsecureUrl)]
 	// Any other program
 	[InlineData(PageKind.Overlay, FakeWebsite.Url, false, true)]
 	[InlineData(PageKind.Overlay, FakeWebsite.InsecureUrl, false, false)]
 	[InlineData(PageKind.Plugin, FakeWebsite.Url, false, true)]
 	[InlineData(PageKind.BrowserTab, FakeWebsite.Url, false, false)]
 	[InlineData(PageKind.BrowserTab, FakeWebsite.InsecureUrl, false, false)]
-	public async Task WebsitesCanOnlyReachSomeLocalPrograms(PageKind kind, string websiteUrl, bool isAct, bool isAllowed)
+	[InlineData(PageKind.BrowserTab, FakeWebsite.Url, false, true, FakeWebsite.Url)]
+	[InlineData(PageKind.BrowserTab, FakeWebsite.Url, false, false, "https://other.example.com/")]
+	public async Task WebsitesCanOnlyReachSomeLocalPrograms(PageKind kind, string websiteUrl, bool isAct, bool isAllowed, string? overlayUrl = null)
 	{
 		// Chromium remembers its answers in the storage
 		string id = $"Local-{Guid.NewGuid()}";
 		OverlayState CreateState(string url) => new()
 		{
 			Guid = _guid.ToByteArray(), Id = id, Url = url, Width = 400, Height = 300, Framerate = 60, Zoom = 100, CustomCss = "", CustomJs = "",
-			Kind = kind, Transparent = true
+			Kind = kind, Transparent = true, OverlayUrl = overlayUrl
 		};
 		string start = _server.Url("/start");
 		_server.Page("/start", "<script>fetch('/started')</script>");
@@ -490,7 +493,7 @@ public sealed partial class RendererTests : IDisposable
 			_fixture.WaitUntil(() => program.Hits("/act-http") == 1 && program.Hits("/act-ws") == 1, "the program gets both requests");
 
 			// Only the normal browser replaces http:// with https://, some overlays can't handle that
-			string expected = kind == PageKind.BrowserTab ? FakeWebsite.Url : websiteUrl;
+			string expected = kind == PageKind.BrowserTab && overlayUrl == null ? FakeWebsite.Url : websiteUrl;
 			Assert.Equal(expected.TrimEnd('/'), program.LastHeader("/act-ws", "Origin"));
 		}
 		else

@@ -146,6 +146,81 @@ public sealed class BrowserWindowTests : UiTest
 		Assert.Equal([], NativeWindows.GetTitles(Fixture.RenderProcess.Process.Id));
 	}
 
+	/// <summary>
+	/// Overlays open their settings that way and get notified about changes through the storage.
+	/// </summary>
+	[RendererFact]
+	public void PagesOfAnOverlayShareItsStorage()
+	{
+		OverlayConfiguration overlay = OpenOverlayWithLink(Server.Url("/settings"));
+		WaitUntil(() => _window.Tabs.Count == 1 && _window.ActiveTab.Name == "from overlay", "the settings know the overlay");
+		Assert.Same(overlay, _window.ActiveTab.Overlay);
+		WaitUntil(() => Server.Hits("/changed-by-settings") == 1, "the overlay knows about the change");
+
+		// Links inside of the settings
+		MoveMouse(50, 50);
+		Click();
+		WaitUntil(() => _window.Tabs.Count == 2 && _window.ActiveTab.Name == "by-settings", "the second page has the same storage");
+		Assert.Same(overlay, _window.ActiveTab.Overlay);
+
+		// Back to a normal tab
+		_window.CloseAllTabs();
+		Run(0.3);
+		Assert.Null(Assert.Single(_window.Tabs).Overlay);
+		Open("/settings", "null");
+	}
+
+	[RendererFact]
+	public void OtherSitesDontGetTheStorageOfAnOverlay()
+	{
+		OpenOverlayWithLink(Server.OtherUrl("/settings"));
+
+		WaitUntil(() => _window.Tabs.Count == 1 && _window.ActiveTab.Name == "null", "the other site is open");
+		Assert.Null(_window.ActiveTab.Overlay);
+	}
+
+	[RendererFact]
+	public void OverlaysCanBeOpenedInTheBrowser()
+	{
+		OverlayConfiguration overlay = OpenOverlayWithLink(null);
+		Server.Page("/overlay", "<script>document.title = localStorage.getItem('test')</script>");
+		WaitUntil(() => _window.Tabs.Count == 1, "the blank tab is open");
+		overlay.Name = "Renamed";
+
+		_window.OpenOverlay(overlay);
+
+		WaitUntil(() => _window.ActiveTab.Name == "from overlay", "the page is open");
+		Assert.Same(overlay, Assert.Single(_window.Tabs).Overlay);
+		Assert.True(Directory.Exists(Path.Combine(Fixture.CacheDir, overlay.StorageName)));
+		Assert.False(Directory.Exists(Path.Combine(Fixture.CacheDir, overlay.Name)));
+	}
+
+	/// <param name="target">The overlay is clicked if it is set.</param>
+	private OverlayConfiguration OpenOverlayWithLink(string? target)
+	{
+		const string link = "<body style='margin: 0; background: white'><a href='{0}' target='_blank' style='display: block; height: 300px'>link</a>";
+		Server.Page("/overlay", string.Format(link, target) +
+				"<script>localStorage.setItem('test', 'from overlay'); onstorage = e => fetch('/changed-' + e.newValue); fetch('/overlay-ready')</script>")
+			.Page("/settings", string.Format(link, "/settings2") +
+				"<script>document.title = localStorage.getItem('test'); if (localStorage.getItem('test')) localStorage.setItem('test', 'by-settings')</script>")
+			.Page("/settings2", "<script>document.title = localStorage.getItem('test')</script>");
+		OverlayConfiguration overlay = new() { Name = "Overlay", Url = Server.Url("/overlay") };
+		Overlays.AddOrUpdateOverlay(overlay);
+		Overlays.SetOverlaySize(overlay.Guid, new Vector2(400, 300));
+		WaitUntil(() => Server.Hits("/overlay-ready") == 1, "the overlay is loaded");
+		Run(0.5);
+
+		if (target != null)
+		{
+			foreach ((MouseButton down, MouseButton up) in new[] { (MouseButton.Primary, MouseButton.None), (MouseButton.None, MouseButton.Primary) })
+			{
+				_ = Fixture.Rpc.MouseButton(new MouseButtonMessage { Guid = overlay.Guid.ToByteArray(), X = 50, Y = 50, Down = down, Up = up });
+			}
+		}
+
+		return overlay;
+	}
+
 	[RendererFact]
 	public void OpenUrlReusesAnUnusedTab()
 	{

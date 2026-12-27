@@ -7,7 +7,7 @@ namespace Browsingway.Renderer;
 /// Chromium asks the user before a website may connect to programs on the same PC or in the local network. Nobody can see that question here,
 /// so we have to answer it. It never asks for http:// or for the endpoints of <see cref="CefHandler.Initialise"/>.
 /// </summary>
-internal class LocalAccessHandler(bool isAllowed) : PermissionHandler
+internal class LocalAccessHandler(Func<string, bool> isAllowed) : PermissionHandler
 {
 	private const PermissionRequestType LocalAccess =
 		PermissionRequestType.LocalNetworkAccess | PermissionRequestType.LocalNetwork | PermissionRequestType.LoopbackNetwork;
@@ -21,7 +21,7 @@ internal class LocalAccessHandler(bool isAllowed) : PermissionHandler
 			return false;
 		}
 
-		callback.Continue(isAllowed ? PermissionRequestResult.Accept : PermissionRequestResult.Deny);
+		callback.Continue(isAllowed(requestingOrigin) ? PermissionRequestResult.Accept : PermissionRequestResult.Deny);
 		return true;
 	}
 }
