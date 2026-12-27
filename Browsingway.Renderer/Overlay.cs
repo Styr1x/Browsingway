@@ -154,12 +154,9 @@ internal class Overlay : IDisposable
 
 		_browser.DisplayHandler = displayHandler;
 
-		if (_kind != PageKind.Overlay)
-		{
-			var lifeSpanHandler = new TabLifeSpanHandler();
-			lifeSpanHandler.OpenTabRequested += (_, url) => OpenTabRequested?.Invoke(this, url);
-			_browser.LifeSpanHandler = lifeSpanHandler;
-		}
+		var lifeSpanHandler = new TabLifeSpanHandler();
+		lifeSpanHandler.OpenTabRequested += (_, url) => OpenTabRequested?.Invoke(this, url);
+		_browser.LifeSpanHandler = lifeSpanHandler;
 
 		if (_kind == PageKind.Plugin)
 		{
@@ -192,6 +189,12 @@ internal class Overlay : IDisposable
 			{
 				_browser.Load(_url);
 			}
+		};
+
+		_browser.FrameLoadStart += (_, args) =>
+		{
+			// Chromium resets it with every new page. This is raised before the page can play anything.
+			if (args.Frame.IsMain) Mute(_muted);
 		};
 
 		_browser.LoadingStateChanged += (_, args) =>
@@ -453,8 +456,8 @@ internal class Overlay : IDisposable
 
 		var cursor = DpiScaling.ScaleViewPoint(msg.X, msg.Y);
 
-		// Update the renderer's concept of the mouse cursor
-		RenderHandler.SetMousePosition(cursor.X, cursor.Y);
+		// Update the renderer's concept of the mouse cursor. It looks at the picture of the page, that one has real pixels.
+		RenderHandler.SetMousePosition((int)msg.X, (int)msg.Y);
 
 		// Pages only recognize drags (text selection, sliders, ...) if moves contain the held buttons
 		CefEventFlags modifier = DecodeInputModifier(msg.Modifier);

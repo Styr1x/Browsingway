@@ -9,14 +9,13 @@ using Dalamud.Interface.Windowing;
 using System.Collections.Concurrent;
 using System.Numerics;
 using VK = TerraFX.Interop.Windows.VK;
-using System.Runtime.InteropServices;
 
 namespace Browsingway.Tests;
 
 /// <summary>
 /// Uses the real browser window and the real renderer with simulated mouse and keyboard input.
 /// </summary>
-public sealed unsafe partial class BrowserWindowTests : UiTest
+public sealed class BrowserWindowTests : UiTest
 {
 	private const string AnimatedPage =
 		"""
@@ -123,7 +122,28 @@ public sealed unsafe partial class BrowserWindowTests : UiTest
 
 		WaitUntil(() => _window.ActiveTab.Name == "target", "the link is open in a tab");
 		Assert.Equal(2, _window.Tabs.Count);
-		Assert.Equal(0, CountNativeWindows());
+		Assert.Equal([], NativeWindows.GetTitles(Fixture.RenderProcess.Process.Id));
+	}
+
+	[RendererFact]
+	public void LinksInOverlaysOpenInTheBrowser()
+	{
+		Server.Page("/overlay", "<a href='/target' target='_blank' style='display: block; height: 300px'>link</a>").Page("/target", "<title>target</title>");
+		OverlayConfiguration overlay = new() { Name = "Overlay with link", Url = Server.Url("/overlay") };
+		Overlays.AddOrUpdateOverlay(overlay);
+		Overlays.SetOverlaySize(overlay.Guid, new Vector2(400, 300));
+		WaitUntil(() => Server.Hits("/overlay") == 1, "the overlay is loaded");
+		Run(0.5);
+		Assert.False(_window.IsOpen);
+
+		foreach ((MouseButton down, MouseButton up) in new[] { (MouseButton.Primary, MouseButton.None), (MouseButton.None, MouseButton.Primary) })
+		{
+			_ = Fixture.Rpc.MouseButton(new MouseButtonMessage { Guid = overlay.Guid.ToByteArray(), X = 50, Y = 50, Down = down, Up = up });
+		}
+
+		WaitUntil(() => _window.ActiveTab.Name == "target", "the link is open in the browser");
+		Assert.True(_window.IsOpen);
+		Assert.Equal([], NativeWindows.GetTitles(Fixture.RenderProcess.Process.Id));
 	}
 
 	[RendererFact]
@@ -625,32 +645,4 @@ public sealed unsafe partial class BrowserWindowTests : UiTest
 		_windowPos = ImGui.GetWindowPos();
 		ImGui.End();
 	}
-
-	private static uint s_rendererId;
-	private static int s_nativeWindows;
-
-	private int CountNativeWindows()
-	{
-		s_rendererId = (uint)Fixture.RenderProcess.Process.Id;
-		s_nativeWindows = 0;
-		EnumWindows(&OnWindow, 0);
-		return s_nativeWindows;
-	}
-
-	[UnmanagedCallersOnly]
-	private static int OnWindow(nint window, nint _)
-	{
-		GetWindowThreadProcessId(window, out uint processId);
-		if (processId == s_rendererId && IsWindowVisible(window) != 0) s_nativeWindows++;
-		return 1;
-	}
-
-	[LibraryImport("user32.dll")]
-	private static partial int EnumWindows(delegate* unmanaged<nint, nint, int> callback, nint param);
-
-	[LibraryImport("user32.dll")]
-	private static partial uint GetWindowThreadProcessId(nint window, out uint processId);
-
-	[LibraryImport("user32.dll")]
-	private static partial int IsWindowVisible(nint window);
 }

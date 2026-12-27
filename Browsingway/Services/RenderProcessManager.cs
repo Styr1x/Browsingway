@@ -11,7 +11,8 @@ internal class RenderProcessManager : IDisposable
 	public event EventHandler? Crashed;
 	public BrowsingwayRpc? Rpc { get; private set; }
 
-	private readonly string _configDir;
+	private readonly string _cacheDir;
+	private readonly FileStream? _cacheLock;
 	private readonly DependencyManager _dependencyManager;
 	private readonly string _ipcChannelName;
 	private readonly string _keepAliveHandleName;
@@ -21,6 +22,7 @@ internal class RenderProcessManager : IDisposable
 	private readonly ServiceContainer _services;
 
 	private const uint _maxRestarts = 5;
+	private const int _maxCacheDirs = 16;
 	private const uint _checkDelaySeconds = 1;
 	private const uint _processOkAfterSeconds = 5;
 
@@ -50,7 +52,7 @@ internal class RenderProcessManager : IDisposable
 		_ipcChannelName = $"BrowsingwayRendererIpcChannel{pid}";
 		_dependencyManager = dependencyManager;
 		_pluginDir = pluginDir;
-		_configDir = configDir;
+		(_cacheDir, _cacheLock) = ClaimCacheDir(configDir);
 		_parentPid = pid;
 		_remoteDebuggingPort = remoteDebuggingPort;
 
@@ -60,6 +62,35 @@ internal class RenderProcessManager : IDisposable
 	}
 
 	internal Process Process => _process;
+	internal string CacheDir => _cacheDir;
+
+	/// <summary>
+	/// Every running game needs its own cache, Chromium can't share it. The first one gets the normal directory.
+	/// The lock belongs to the game process, so Windows releases it in any case.
+	/// </summary>
+	private (string Directory, FileStream? Lock) ClaimCacheDir(string configDir)
+	{
+		string firstDir = Path.Combine(configDir, "cef-cache");
+		for (int i = 1; i <= _maxCacheDirs; i++)
+		{
+			string directory = i == 1 ? firstDir : $"{firstDir}-{i}";
+			try
+			{
+				return (directory, new FileStream($"{directory}.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
+			}
+			catch (IOException)
+			{
+				_services.PluginLog.Info($"{directory} is used by another game.");
+			}
+			catch (UnauthorizedAccessException e)
+			{
+				_services.PluginLog.Warning(e, "Could not lock the browser cache, only one game can use it.");
+				break;
+			}
+		}
+
+		return (firstDir, null);
+	}
 
 	public void Dispose()
 	{
@@ -67,6 +98,7 @@ internal class RenderProcessManager : IDisposable
 
 		_process.Dispose();
 		Rpc?.Dispose();
+		_cacheLock?.Dispose();
 	}
 
 	public void Start()
@@ -241,7 +273,7 @@ internal class RenderProcessManager : IDisposable
 			ParentPid = _parentPid,
 			DalamudAssemblyDir = Path.GetDirectoryName(typeof(IPluginLog).Assembly.Location)!,
 			CefAssemblyDir = cefAssemblyDir,
-			CefCacheDir = Path.Combine(_configDir, "cef-cache"),
+			CefCacheDir = _cacheDir,
 			DxgiAdapterLuidLow = DxHandler.AdapterLuid.LowPart,
 			DxgiAdapterLuidHigh = DxHandler.AdapterLuid.HighPart,
 			KeepAliveHandleName = _keepAliveHandleName,

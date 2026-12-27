@@ -973,6 +973,11 @@ internal sealed class BrowserWindow : Window, IDisposable
 			{
 				OpenTab(msg.Url, GetDomainFromUrl(msg.Url));
 			}
+			else
+			{
+				// Clicked in an overlay
+				OpenUrl(msg.Url);
+			}
 		});
 	}
 

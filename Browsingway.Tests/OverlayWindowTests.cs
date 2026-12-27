@@ -49,6 +49,23 @@ public sealed class OverlayWindowTests(RendererFixture fixture) : UiTest(fixture
 		Assert.False(Overlays.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
 	}
 
+	[RendererFact]
+	public void FailedTexturesAreLogged()
+	{
+		List<string> log = [];
+		Dalamud.LogWritten += log.Add;
+		Overlays.AddOrUpdateOverlay(new OverlayConfiguration { Name = "Broken", Url = Server.Url("/page") });
+		OverlayWindow window = WindowSystem.Windows.OfType<OverlayWindow>().Single();
+
+		// E.g. on Linux if the graphics driver can't share textures
+		window.SetTexture((HANDLE)(nint)0x1234);
+		Assert.True(window.HasRenderError);
+		Run(0.1);
+		Assert.Contains(log, l => l.StartsWith("[ERR]") && l.Contains("Broken"));
+
+		WaitUntil(() => !window.HasRenderError, "the real picture replaces the error");
+	}
+
 	// Dalamud's window system needs services of a running game, this is the relevant part of it
 	protected override void Draw()
 	{

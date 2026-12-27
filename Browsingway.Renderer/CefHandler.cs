@@ -1,4 +1,5 @@
 ﻿using CefSharp;
+using CefSharp.Handler;
 using CefSharp.OffScreen;
 using System.Reflection;
 
@@ -8,7 +9,8 @@ internal static class CefHandler
 {
 	public static string RootCachePath { get; private set; } = null!;
 
-	public static void Initialise(string cefAssemblyPath, string cefCacheDir, int parentPid, int remoteDebuggingPort)
+	/// <returns>False if Chromium could not be started, e.g. because another process still uses the cache.</returns>
+	public static bool Initialise(string cefAssemblyPath, string cefCacheDir, int parentPid, int remoteDebuggingPort)
 	{
 		CefSettings settings = new()
 		{
@@ -40,11 +42,19 @@ internal static class CefHandler
 		settings.SetOffScreenRenderingBestPerformanceArgs();
 		settings.UserAgentProduct = $"Chrome/{Cef.ChromiumVersion} Browsingway/{Assembly.GetEntryAssembly()?.GetName().Version} (ffxiv_pid {parentPid}; renderer_pid {Environment.ProcessId})";
 
-		Cef.Initialize(settings, false, browserProcessHandler: null);
+		return Cef.Initialize(settings, false, new ProcessHandler());
 	}
 
 	public static void Shutdown()
 	{
 		Cef.Shutdown();
+	}
+
+	private class ProcessHandler : BrowserProcessHandler
+	{
+		/// <summary>
+		/// Another renderer was started with the same cache. By default Chromium opens a window here with the parameters of the other one.
+		/// </summary>
+		protected override bool OnAlreadyRunningAppRelaunch(IReadOnlyDictionary<string, string> commandLine, string currentDirectory) => true;
 	}
 }

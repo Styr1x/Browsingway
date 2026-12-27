@@ -63,6 +63,7 @@ internal class OverlayWindow : Window, IDisposable
 
 	public Guid RenderGuid => _overlayConfig.Guid;
 	public BaseVisibility ComputedVisibility => _computedVisibility;
+	internal bool HasRenderError => _hasRenderError;
 
 	/// <summary>
 	/// Gets the current content size of the window.
@@ -326,7 +327,7 @@ internal class OverlayWindow : Window, IDisposable
 			// Only show error state when renderer has actually crashed/errored,
 			// not when texture simply hasn't arrived yet (startup)
 			float lineHeight = ImGui.GetTextLineHeight();
-			float size = float.Min(_size.X - lineHeight * 3, _size.Y - lineHeight * 3);
+			float size = float.Min(_size.X, _size.Y) - lineHeight * 5;
 			ImGui.NewLine();
 			ImGuiHelpers.CenterCursorFor(size);
 			ImGui.Image(_texErrorIcon.GetWrapOrEmpty().Handle, new Vector2(size, size));
@@ -335,7 +336,7 @@ internal class OverlayWindow : Window, IDisposable
 			if (_textureRenderException is not null)
 			{
 				ImGuiHelpers.CenteredText("An error occured while building the browser overlay texture:");
-				ImGuiHelpers.CenteredText(_textureRenderException.ToString());
+				ImGuiHelpers.CenteredText(_textureRenderException.Message);
 			}
 			else
 			{
@@ -395,11 +396,15 @@ internal class OverlayWindow : Window, IDisposable
 		{
 			_textureHandler = new ImGuiSharedTexture(handle);
 			oldTextureHandler?.Dispose();
+			_textureRenderException = null;
 		}
 		catch (Exception e)
 		{
+			_services.PluginLog.Error(e, $"Could not show the overlay {_overlayConfig.Name}");
 			_textureRenderException = e;
+
 			// Keep using old texture if new one failed
+			_hasRenderError = _textureHandler == null;
 		}
 	}
 

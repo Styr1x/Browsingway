@@ -10,7 +10,7 @@ namespace Browsingway.Tests;
 /// </summary>
 internal sealed class TestServer : IDisposable
 {
-	private readonly HttpListener _listener = new();
+	private readonly HttpListener _listener;
 	private readonly ConcurrentDictionary<string, int> _hits = new();
 	private readonly ConcurrentDictionary<string, (string Type, byte[] Data)> _files = new();
 	private readonly ConcurrentDictionary<string, string> _redirects = new();
@@ -20,12 +20,25 @@ internal sealed class TestServer : IDisposable
 
 	public TestServer()
 	{
-		int port = FindFreePort();
-		_root = $"http://localhost:{port}";
-		_otherRoot = $"http://127.0.0.1:{port}";
-		_listener.Prefixes.Add(_root + "/");
-		_listener.Prefixes.Add(_otherRoot + "/");
-		_listener.Start();
+		while (true)
+		{
+			int port = FindFreePort();
+			_root = $"http://localhost:{port}";
+			_otherRoot = $"http://127.0.0.1:{port}";
+			_listener = new HttpListener();
+			_listener.Prefixes.Add(_root + "/");
+			_listener.Prefixes.Add(_otherRoot + "/");
+			try
+			{
+				_listener.Start();
+				break;
+			}
+			catch (HttpListenerException)
+			{
+				// Another test process was faster
+			}
+		}
+
 		_ = Task.Run(Run);
 	}
 

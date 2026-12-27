@@ -1,5 +1,8 @@
 using Browsingway.Common;
 using Browsingway.Common.Ipc;
+using Browsingway.DevSupport;
+using Browsingway.Services;
+using Browsingway.UI;
 using System.Diagnostics;
 using System.Net.Http;
 using System.Runtime.InteropServices;
@@ -196,6 +199,141 @@ public sealed partial class RendererTests : IDisposable
 		_fixture.WaitUntil(() => _fixture.ReadyCount > ready, "the new renderer is ready", 20);
 
 		Assert.NotEqual(oldProcess, _fixture.RenderProcess.Process.Id);
+	}
+
+	/// <summary>
+	/// The tone is not audible, but Windows can still measure it.
+	/// </summary>
+	[RendererFact]
+	public void MutedPagesAreSilentFromTheStart()
+	{
+		Assert.SkipUnless(AudioMeter.IsAvailable, "No audio device");
+		_server.Page("/tone",
+			"""
+			<script>
+			const context = new AudioContext(), tone = context.createOscillator(), volume = context.createGain();
+			tone.frequency.value = 18000;
+			volume.gain.value = 0.001;
+			tone.connect(volume).connect(context.destination);
+			tone.start();
+			setTimeout(() => fetch('/playing'), 500);
+			</script>
+			""");
+		void SyncTone(bool isMuted)
+		{
+			OverlayState state = CreateState(_guid, "/tone", 400);
+			state.Muted = isMuted;
+			_ = _fixture.Rpc.SyncOverlays([state]);
+		}
+
+		float peak = 0;
+		void Measure() => peak = Math.Max(peak, AudioMeter.GetPeak());
+
+		SyncTone(isMuted: true);
+		_fixture.WaitUntil(() => _server.Hits("/playing") == 1, "the page plays the tone", tick: Measure);
+		_fixture.Run(1, Measure);
+		Assert.Equal(0, peak);
+
+		// Another page of the same overlay stays muted
+		_ = _fixture.Rpc.Navigate(_guid, _server.OtherUrl("/tone"));
+		_fixture.WaitUntil(() => _server.Hits("/playing") == 2, "the other page plays the tone", tick: Measure);
+		_fixture.Run(1, Measure);
+		Assert.Equal(0, peak);
+
+		SyncTone(isMuted: false);
+		_fixture.WaitUntil(() => AudioMeter.GetPeak() > 0, "the tone can be measured without muting");
+	}
+
+	/// <summary>
+	/// Only transparent parts let clicks through to the game. Fails with the old code if Windows scaling is not 100%.
+	/// </summary>
+	[RendererFact]
+	public void TransparencyIsCheckedAtTheRealPosition()
+	{
+		// 100 pixels of the screen, no matter how Windows is scaled
+		_server.Page("/box", "<body style='margin: 0'><div style='background: red; width: calc(100px / var(--scale)); height: calc(100px / var(--scale))'></div>"
+			+ "<script>document.body.style.setProperty('--scale', devicePixelRatio); requestAnimationFrame(() => requestAnimationFrame(() => fetch('/painted')))</script>");
+		Cursor? cursor = null;
+		void OnSetCursor(SetCursorMessage msg)
+		{
+			if (new Guid(msg.Guid.Span) == _guid) cursor = msg.Cursor;
+		}
+
+		_fixture.Rpc.SetCursor += OnSetCursor;
+		_ = _fixture.Rpc.SyncOverlays([CreateState(_guid, "/box", 400)]);
+		_fixture.WaitUntil(() => _server.Hits("/painted") == 1, "the box is painted");
+		_fixture.Run(0.5);
+
+		bool IsClickThrough(float x)
+		{
+			_ = _fixture.Rpc.MouseButton(new MouseButtonMessage { Guid = _guid.ToByteArray(), X = x, Y = 50 });
+			_fixture.Run(0.2);
+			return cursor == Cursor.BrowsingwayNoCapture;
+		}
+
+		Assert.True(IsClickThrough(350));
+		Assert.False(IsClickThrough(20));
+		Assert.False(IsClickThrough(95));
+		Assert.True(IsClickThrough(105));
+		Assert.True(IsClickThrough(150));
+		_fixture.Rpc.SetCursor -= OnSetCursor;
+	}
+
+	/// <summary>
+	/// E.g. the renderer of a game that was just closed. Chromium used to open a window with the parameters of the second one.
+	/// </summary>
+	[RendererFact]
+	public void SecondRendererWithTheSameCacheGivesUp()
+	{
+		_ = _fixture.Rpc;
+		string name = $"BrowsingwayTests{Guid.NewGuid():N}";
+		using BrowsingwayRpc rpc = new(name);
+		bool isReady = false;
+		rpc.RendererReady += _ => isReady = true;
+		using Process second = Process.Start(new ProcessStartInfo(Path.Combine(DevPaths.PluginDir, "renderer", "Browsingway.Renderer.exe"),
+			RenderParamsSerializer.Serialize(new RenderParams
+			{
+				ParentPid = Environment.ProcessId,
+				DalamudAssemblyDir = AppContext.BaseDirectory,
+				CefAssemblyDir = Path.Combine(DevPaths.InstalledConfigDir, "dependencies", "cef"),
+				CefCacheDir = _fixture.RenderProcess.CacheDir,
+				DxgiAdapterLuidLow = DxHandler.AdapterLuid.LowPart,
+				DxgiAdapterLuidHigh = DxHandler.AdapterLuid.HighPart,
+				KeepAliveHandleName = $"{name}KeepAlive",
+				IpcChannelName = name
+			})) { UseShellExecute = false, CreateNoWindow = true })!;
+
+		_fixture.WaitUntil(() => second.HasExited, "the second renderer gives up");
+		_fixture.Run(1);
+
+		Assert.Equal(1, second.ExitCode);
+		Assert.False(isReady);
+		Assert.False(_fixture.RenderProcess.Process.HasExited);
+		Assert.Equal([], NativeWindows.GetTitles(_fixture.RenderProcess.Process.Id));
+	}
+
+	[RendererFact]
+	public void EveryGameHasItsOwnCache()
+	{
+		RenderProcessManager first = _fixture.RenderProcess;
+		string configDir = Path.GetDirectoryName(first.CacheDir)!;
+		DependencyManager dependencies = new(_fixture.Dalamud.Services, DevPaths.PluginDir, DevPaths.InstalledConfigDir);
+
+		// Any other running process can take the place of the second game
+		RenderProcessManager second = new(_fixture.Dalamud.Services, first.Process.Id, DevPaths.PluginDir, configDir, dependencies, 0);
+		bool isReady = false;
+		second.Rpc!.RendererReady += _ => isReady = true;
+		second.Start();
+		_fixture.WaitUntil(() => isReady, "the second game has a renderer", 20);
+		_fixture.Run(1);
+		Assert.Equal(first.CacheDir + "-2", second.CacheDir);
+		Assert.False(second.Process.HasExited);
+		Assert.Equal([], NativeWindows.GetTitles(first.Process.Id));
+		second.Dispose();
+
+		// Available again as soon as the game is closed
+		using RenderProcessManager third = new(_fixture.Dalamud.Services, first.Process.Id, DevPaths.PluginDir, configDir, dependencies, 0);
+		Assert.Equal(first.CacheDir + "-2", third.CacheDir);
 	}
 
 	[RendererTheory]
