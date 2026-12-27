@@ -13,10 +13,10 @@ namespace Browsingway.DevHost;
 /// </summary>
 internal sealed class ControlPanel
 {
-	private const int MaxLogLines = 200;
+	private const int _maxLogLines = 200;
 
 	// Chromium complains about missing Google services in every debug build
-	private static readonly string[] ChromiumNoise = ["google_apis\\gcm", "external_registry_loader"];
+	private static readonly string[] _chromiumNoise = ["google_apis\\gcm", "external_registry_loader"];
 
 	private readonly FakeDalamud _dalamud;
 	private readonly PluginHost _plugins;
@@ -31,10 +31,10 @@ internal sealed class ControlPanel
 		_plugins = plugins;
 		_dalamud.LogWritten += line =>
 		{
-			if (ChromiumNoise.Any(line.Contains)) return;
+			if (_chromiumNoise.Any(line.Contains)) return;
 
 			_log.Enqueue(line);
-			while (_log.Count > MaxLogLines) _log.TryDequeue(out _);
+			while (_log.Count > _maxLogLines) _log.TryDequeue(out _);
 		};
 	}
 

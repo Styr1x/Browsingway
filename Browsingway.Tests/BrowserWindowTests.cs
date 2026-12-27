@@ -17,7 +17,7 @@ namespace Browsingway.Tests;
 /// </summary>
 public sealed class BrowserWindowTests : UiTest
 {
-	private const string AnimatedPage =
+	private const string _animatedPage =
 		"""
 		<title>0</title><body style="background: white"><script>
 			let frames = 0, seconds = 0;
@@ -63,7 +63,7 @@ public sealed class BrowserWindowTests : UiTest
 	[RendererFact]
 	public void TitleChangesDontSwitchTabs()
 	{
-		Server.Page("/animated", AnimatedPage).Page("/other", "<title>other</title>");
+		Server.Page("/animated", _animatedPage).Page("/other", "<title>other</title>");
 		Open("/animated", "1");
 		BrowserTab other = OpenInNewTab("/other", "other");
 		int timer = Server.Hits("/timer");
@@ -520,7 +520,7 @@ public sealed class BrowserWindowTests : UiTest
 	[RendererFact]
 	public void BackgroundTabsArePausedButKeepRunning()
 	{
-		Server.Page("/animated", AnimatedPage);
+		Server.Page("/animated", _animatedPage);
 		Open("/animated", "1");
 		WaitUntil(() => Server.Hits("/frame") > 0, "the page is animated");
 		_window.AddTab();
@@ -536,7 +536,7 @@ public sealed class BrowserWindowTests : UiTest
 	[RendererFact]
 	public void ClosedBrowserIsPausedAndMuted()
 	{
-		Server.Page("/animated", AnimatedPage);
+		Server.Page("/animated", _animatedPage);
 		Open("/animated", "1");
 		Assert.False(Overlays.ActiveConfigs[_window.ActiveTab.OverlayGuid].Muted);
 

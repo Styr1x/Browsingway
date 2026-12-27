@@ -9,19 +9,19 @@ internal sealed record Dependency(string Url, string Directory, string Version, 
 public sealed class DependencyManager : IDisposable
 {
 	// Has to match the CefSharp package of the renderer
-	internal const string CefVersion = "158.0.7+g8900448+chromium-158.0.8127.108";
+	internal const string _cefVersion = "158.0.7+g8900448+chromium-158.0.8127.108";
 
-	private const string DownloadDir = "downloads";
+	private const string _downloadDir = "downloads";
 
 	// Per-dependency special-cased progress values
 	public const short DepExtracting = -1;
 	public const short DepComplete = -2;
 	public const short DepFailed = -3;
 
-	private static readonly Dependency[] Dependencies =
+	private static readonly Dependency[] _dependencies =
 	[
 		new("https://github.com/Styr1x/Browsingway/releases/download/cef-binaries/cefsharp-{VERSION}.zip", "cef",
-			CefVersion,
+			_cefVersion,
 			"AAC54CE1B2060DACBE5EF97148BF75FA6B2144D11A0CA672A88E3E8881056F67")
 	];
 
@@ -60,7 +60,7 @@ public sealed class DependencyManager : IDisposable
 
 	public void CheckDependencies()
 	{
-		var missing = Dependencies.Where(DependencyMissing).ToArray();
+		var missing = _dependencies.Where(DependencyMissing).ToArray();
 		MissingDependencies = missing;
 		
 		if (missing.Length == 0)
@@ -115,7 +115,7 @@ public sealed class DependencyManager : IDisposable
 			SetState(failed ? ViewMode.Failed : ViewMode.Complete);
 			_services.PluginLog.Info($"Dependency install {_viewMode}.");
 
-			try { Directory.Delete(Path.Combine(_dependencyDir, DownloadDir), true); }
+			try { Directory.Delete(Path.Combine(_dependencyDir, _downloadDir), true); }
 			catch { /* Ignore cleanup errors */ }
 		});
 	}
@@ -125,7 +125,7 @@ public sealed class DependencyManager : IDisposable
 		_services.PluginLog.Info($"Downloading {dependency.Directory} {dependency.Version}");
 
 		// Ensure the downloads dir exists
-		string downloadDir = Path.Combine(_dependencyDir, DownloadDir);
+		string downloadDir = Path.Combine(_dependencyDir, _downloadDir);
 		Directory.CreateDirectory(downloadDir);
 
 		// Get the file name we'll download to - if it's already in downloads, it may be corrupt, delete
@@ -208,7 +208,7 @@ public sealed class DependencyManager : IDisposable
 
 	public string GetDependencyPathFor(string dependencyDir)
 	{
-		Dependency dependency = Dependencies.First(d => d.Directory == dependencyDir)
+		Dependency dependency = _dependencies.First(d => d.Directory == dependencyDir)
 			?? throw new Exception($"Unknown dependency {dependencyDir}");
 
 		return GetDependencyPath(dependency);

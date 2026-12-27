@@ -8,11 +8,11 @@ namespace Browsingway.DevHost;
 /// </summary>
 internal static class Backdrop
 {
-	private const int Width = 1920;
-	private const int Height = 1080;
+	private const int _width = 1920;
+	private const int _height = 1080;
 
 	// From the back to the front
-	private static readonly (float Y, float Size, Color Color)[] Hills =
+	private static readonly (float Y, float Size, Color Color)[] _hills =
 	[
 		(0.655f, 0.094f, Color.FromArgb(94, 66, 112)),
 		(0.745f, 0.078f, Color.FromArgb(62, 50, 92)),
@@ -24,14 +24,14 @@ internal static class Backdrop
 	{
 		// Always the same picture, it depends on the order of the calls
 		Random random = new(14);
-		Bitmap image = new(Width, Height);
+		Bitmap image = new(_width, _height);
 		using Graphics graphics = Graphics.FromImage(image);
 		graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
 		DrawSky(graphics);
 		DrawStars(graphics, random);
-		DrawMoon(graphics, new PointF(Width * 0.294f, Height * 0.189f), Height * 0.051f);
-		for (int i = 0; i < Hills.Length; i++)
+		DrawMoon(graphics, new PointF(_width * 0.294f, _height * 0.189f), _height * 0.051f);
+		for (int i = 0; i < _hills.Length; i++)
 		{
 			DrawHills(graphics, random, i);
 		}
@@ -41,13 +41,13 @@ internal static class Backdrop
 
 	private static void DrawSky(Graphics graphics)
 	{
-		using LinearGradientBrush brush = new(new Rectangle(0, 0, Width, Height), Color.Black, Color.Black, LinearGradientMode.Vertical);
+		using LinearGradientBrush brush = new(new Rectangle(0, 0, _width, _height), Color.Black, Color.Black, LinearGradientMode.Vertical);
 		brush.InterpolationColors = new ColorBlend
 		{
 			Colors = [Color.FromArgb(14, 18, 46), Color.FromArgb(48, 42, 92), Color.FromArgb(150, 82, 120), Color.FromArgb(236, 150, 120), Color.FromArgb(250, 196, 150)],
 			Positions = [0, 0.4f, 0.62f, 0.78f, 1]
 		};
-		graphics.FillRectangle(brush, 0, 0, Width, Height);
+		graphics.FillRectangle(brush, 0, 0, _width, _height);
 	}
 
 	private static void DrawStars(Graphics graphics, Random random)
@@ -56,8 +56,8 @@ internal static class Backdrop
 		{
 			float size = (random.NextSingle() * 1.9f) + 0.6f;
 			using SolidBrush brush = new(Color.FromArgb(random.Next(50, 220), 255, 250, 235));
-			float x = random.NextSingle() * Width;
-			float y = MathF.Pow(random.NextSingle(), 1.6f) * Height * 0.5f; // more of them at the top
+			float x = random.NextSingle() * _width;
+			float y = MathF.Pow(random.NextSingle(), 1.6f) * _height * 0.5f; // more of them at the top
 			graphics.FillEllipse(brush, x, y, size, size);
 		}
 	}
@@ -80,17 +80,17 @@ internal static class Backdrop
 
 	private static void DrawHills(Graphics graphics, Random random, int index)
 	{
-		(float y, float size, Color color) = Hills[index];
+		(float y, float size, Color color) = _hills[index];
 		float[] phases = [.. Enumerable.Range(0, 8).Select(_ => random.NextSingle() * MathF.Tau)];
-		List<PointF> points = [new(0, Height)];
-		for (int x = 0; x <= Width; x += 4)
+		List<PointF> points = [new(0, _height)];
+		for (int x = 0; x <= _width; x += 4)
 		{
-			float position = x / (float)Width * MathF.Tau * (1.1f + (0.35f * index));
+			float position = x / (float)_width * MathF.Tau * (1.1f + (0.35f * index));
 			float waves = Enumerable.Range(1, 7).Sum(i => MathF.Sin((position * i) + phases[i]) / MathF.Pow(i, 1.3f));
-			points.Add(new PointF(x, Height * (y + (size * waves))));
+			points.Add(new PointF(x, _height * (y + (size * waves))));
 		}
 
-		points.Add(new PointF(Width, Height));
+		points.Add(new PointF(_width, _height));
 		using SolidBrush brush = new(color);
 		graphics.FillPolygon(brush, [.. points]);
 	}

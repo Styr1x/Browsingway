@@ -7,7 +7,7 @@ namespace Browsingway.Tests;
 
 public sealed class ConfigurationLoaderTests : IDisposable
 {
-	private const string OldConfig =
+	private const string _oldConfig =
 		"""
 		{
 		  "$type": "Browsingway.Configuration, Browsingway",
@@ -40,9 +40,9 @@ public sealed class ConfigurationLoaderTests : IDisposable
 	{
 		File.WriteAllText(BackupFile, "from an earlier try");
 
-		Configuration config = Load(OldConfig);
+		Configuration config = Load(_oldConfig);
 
-		Assert.Equal(OldConfig, File.ReadAllText(BackupFile));
+		Assert.Equal(_oldConfig, File.ReadAllText(BackupFile));
 		Assert.True(config.IsUpdateNoticePending);
 		Assert.Equal(1, _saved);
 		OverlayConfiguration overlay = Assert.Single(config.Overlays);
@@ -53,7 +53,7 @@ public sealed class ConfigurationLoaderTests : IDisposable
 	[Fact]
 	public void TheNoticeIsShownUntilItIsClosed()
 	{
-		Configuration config = Load(OldConfig);
+		Configuration config = Load(_oldConfig);
 
 		// The game was closed too early
 		config = Load(JsonConvert.SerializeObject(config));
@@ -82,7 +82,7 @@ public sealed class ConfigurationLoaderTests : IDisposable
 	{
 		Directory.CreateDirectory(BackupFile); // can't be overwritten
 
-		Configuration config = Load(OldConfig);
+		Configuration config = Load(_oldConfig);
 
 		Assert.Single(config.Overlays);
 		Assert.True(config.IsUpdateNoticePending);

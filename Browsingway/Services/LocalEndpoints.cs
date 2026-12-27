@@ -9,7 +9,7 @@ namespace Browsingway.Services;
 internal static partial class LocalEndpoints
 {
 	/// <summary>Port of ACT and IINACT, unless the user changes it.</summary>
-	private const int DefaultPort = 10501;
+	private const int _defaultPort = 10501;
 
 	[GeneratedRegex(@"\b(?:wss?|https?)://[^/\s&?#]+", RegexOptions.IgnoreCase)]
 	private static partial Regex AddressRegex();
@@ -20,7 +20,7 @@ internal static partial class LocalEndpoints
 	public static HashSet<string> Find(IEnumerable<string> overlayUrls)
 	{
 		HashSet<string> endpoints = [];
-		Add(endpoints, "localhost", DefaultPort);
+		Add(endpoints, "localhost", _defaultPort);
 
 		foreach (string url in overlayUrls)
 		{

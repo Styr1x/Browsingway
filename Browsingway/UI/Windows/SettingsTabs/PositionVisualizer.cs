@@ -12,7 +12,7 @@ namespace Browsingway.UI.Windows.SettingsTabs;
 internal static class PositionVisualizer
 {
 	// Anchor point grid indices (3x3 grid)
-	private static readonly Dictionary<ScreenPositionMode, (int col, int row)> AnchorPositions = new()
+	private static readonly Dictionary<ScreenPositionMode, (int col, int row)> _anchorPositions = new()
 	{
 		[ScreenPositionMode.TopLeft] = (0, 0),
 		[ScreenPositionMode.Top] = (1, 0),
@@ -115,7 +115,7 @@ internal static class PositionVisualizer
 
 				// Determine if this anchor is active
 				bool isActive = isFullscreen;
-				if (!isFullscreen && AnchorPositions.TryGetValue(positionMode, out var anchorPos))
+				if (!isFullscreen && _anchorPositions.TryGetValue(positionMode, out var anchorPos))
 				{
 					isActive = anchorPos.col == col && anchorPos.row == row;
 				}
@@ -128,7 +128,7 @@ internal static class PositionVisualizer
 				if (ImGui.IsMouseHoveringRect(anchorMin, anchorMax) && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
 				{
 					// Find the ScreenPosition for this grid position
-					foreach (var (screenPos, gridPos) in AnchorPositions)
+					foreach (var (screenPos, gridPos) in _anchorPositions)
 					{
 						if (gridPos.col == col && gridPos.row == row)
 						{

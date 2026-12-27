@@ -10,8 +10,8 @@ namespace Browsingway.Services;
 /// </summary>
 internal sealed partial class ChatLinkHandler : IDisposable
 {
-	private const uint LinkCommandId = 1;
-	private const ushort LinkColor = 500; // same as Dalamud's own links
+	private const uint _linkCommandId = 1;
+	private const ushort _linkColor = 500; // same as Dalamud's own links
 
 	private readonly ServiceContainer _services;
 	private readonly Configuration _config;
@@ -28,7 +28,7 @@ internal sealed partial class ChatLinkHandler : IDisposable
 		_config = config;
 		_openUrl = openUrl;
 
-		_link = _services.Chat.AddChatLinkHandler(LinkCommandId, OnLinkClicked);
+		_link = _services.Chat.AddChatLinkHandler(_linkCommandId, OnLinkClicked);
 
 		// Comes after ChatMessage, other plugins may still filter or translate the message there
 		_services.Chat.CheckMessageHandled += OnMessage;
@@ -37,7 +37,7 @@ internal sealed partial class ChatLinkHandler : IDisposable
 	public void Dispose()
 	{
 		_services.Chat.CheckMessageHandled -= OnMessage;
-		_services.Chat.RemoveChatLinkHandler(LinkCommandId);
+		_services.Chat.RemoveChatLinkHandler(_linkCommandId);
 	}
 
 	private void OnMessage(IHandleableChatMessage message)
@@ -101,7 +101,7 @@ internal sealed partial class ChatLinkHandler : IDisposable
 			foreach ((int start, int length, string _) in urls)
 			{
 				AddText(text[position..start]);
-				result.Add(new UIForegroundPayload(LinkColor));
+				result.Add(new UIForegroundPayload(_linkColor));
 				result.Add(link);
 				AddText(text.Substring(start, length));
 				result.Add(RawPayload.LinkTerminator);

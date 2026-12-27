@@ -15,9 +15,9 @@ internal static class FaviconLoader
 	/// <summary>Width and height of all favicons.</summary>
 	public const int IconSize = 32;
 
-	private const int MaxFileSize = 1024 * 1024;
-	private static readonly TimeSpan DownloadTimeout = TimeSpan.FromSeconds(10);
-	private static readonly TimeSpan DecodeTimeout = TimeSpan.FromSeconds(5);
+	private const int _maxFileSize = 1024 * 1024;
+	private static readonly TimeSpan _downloadTimeout = TimeSpan.FromSeconds(10);
+	private static readonly TimeSpan _decodeTimeout = TimeSpan.FromSeconds(5);
 
 	private static readonly SemaphoreSlim _decoderLock = new(1, 1);
 	private static ChromiumWebBrowser? _decoder;
@@ -29,7 +29,7 @@ internal static class FaviconLoader
 	{
 		if (url.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
 		{
-			return url.Length <= MaxFileSize ? await DecodeAsync(url) : null;
+			return url.Length <= _maxFileSize ? await DecodeAsync(url) : null;
 		}
 
 		if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
@@ -64,7 +64,7 @@ internal static class FaviconLoader
 			return frame.CreateUrlRequest(request, client);
 		});
 
-		return await client.Result.WaitAsync(DownloadTimeout);
+		return await client.Result.WaitAsync(_downloadTimeout);
 	}
 
 	private static async Task<byte[]?> DecodeAsync(string dataUrl)
@@ -96,7 +96,7 @@ internal static class FaviconLoader
 				return btoa(String.fromCharCode(...context.getImageData(0, 0, size, size).data));
 				""";
 
-			JavascriptResponse response = await _decoder.EvaluateScriptAsPromiseAsync(script, DecodeTimeout).WaitAsync(DecodeTimeout * 2);
+			JavascriptResponse response = await _decoder.EvaluateScriptAsPromiseAsync(script, _decodeTimeout).WaitAsync(_decodeTimeout * 2);
 			return response is { Success: true, Result: string pixels } ? Convert.FromBase64String(pixels) : null;
 		}
 		catch
@@ -118,7 +118,7 @@ internal static class FaviconLoader
 		ChromiumWebBrowser decoder = new("data:text/html,<title>Favicon decoder</title><script></script>") { Size = new Size(1, 1) };
 		try
 		{
-			await decoder.WaitForInitialLoadAsync().WaitAsync(DecodeTimeout);
+			await decoder.WaitForInitialLoadAsync().WaitAsync(_decodeTimeout);
 			decoder.GetBrowserHost().WasHidden(true);
 			return decoder;
 		}
@@ -145,7 +145,7 @@ internal static class FaviconLoader
 				return;
 			}
 
-			if (_data.Length + data.Length > MaxFileSize)
+			if (_data.Length + data.Length > _maxFileSize)
 			{
 				_result.TrySetResult(null); // disposes the request, which cancels it
 				return;

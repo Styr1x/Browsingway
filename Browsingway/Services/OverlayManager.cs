@@ -13,7 +13,7 @@ namespace Browsingway.Services;
 /// </summary>
 internal sealed class OverlayManager : IDisposable
 {
-	private const int SyncDebounceMs = 200;
+	private const int _syncDebounceMs = 200;
 
 	private readonly Dictionary<Guid, OverlayWindow> _overlays = [];
 	private readonly Dictionary<Guid, OverlayConfiguration> _activeConfigs = [];
@@ -90,7 +90,7 @@ internal sealed class OverlayManager : IDisposable
 	private void OnFrameworkUpdate(Dalamud.Plugin.Services.IFramework framework)
 	{
 		// Check if sync is pending and debounce time has passed
-		if (_syncPending && _syncDebounceTimer.ElapsedMilliseconds >= SyncDebounceMs)
+		if (_syncPending && _syncDebounceTimer.ElapsedMilliseconds >= _syncDebounceMs)
 		{
 			_syncPending = false;
 			_syncDebounceTimer.Reset();

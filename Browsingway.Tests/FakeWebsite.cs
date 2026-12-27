@@ -13,9 +13,9 @@ namespace Browsingway.Tests;
 internal sealed class FakeWebsite : IDisposable
 {
 	// Has to look like a normal domain, Chromium treats e.g. .test differently
-	private const string Host = "website.example.com";
-	public const string Url = $"https://{Host}/";
-	public const string InsecureUrl = $"http://{Host}/";
+	private const string _host = "website.example.com";
+	public const string Url = $"https://{_host}/";
+	public const string InsecureUrl = $"http://{_host}/";
 
 	private readonly ClientWebSocket _devTools = new();
 	private readonly ConcurrentDictionary<string, int> _hits = new();
@@ -33,7 +33,7 @@ internal sealed class FakeWebsite : IDisposable
 
 		FakeWebsite website = new(html);
 		await website._devTools.ConnectAsync(new Uri(page["webSocketDebuggerUrl"]!.ToString()), CancellationToken.None);
-		await website.Send("Fetch.enable", new JsonObject { ["patterns"] = new JsonArray(new JsonObject { ["urlPattern"] = $"*://{Host}/*" }) });
+		await website.Send("Fetch.enable", new JsonObject { ["patterns"] = new JsonArray(new JsonObject { ["urlPattern"] = $"*://{_host}/*" }) });
 		// Enabled as soon as there is an answer
 		await website.Receive();
 		_ = Task.Run(website.AnswerRequests);

@@ -8,7 +8,7 @@ namespace Browsingway.Tests;
 /// </summary>
 internal static class AudioMeter
 {
-	private const int AllContexts = 23;
+	private const int _allContexts = 23;
 
 	public static bool IsAvailable => GetDevice() != null;
 
@@ -20,7 +20,7 @@ internal static class AudioMeter
 		if (GetDevice() is not { } device) return 0;
 
 		Guid managerId = typeof(IAudioSessionManager2).GUID;
-		Marshal.ThrowExceptionForHR(device.Activate(ref managerId, AllContexts, 0, out object manager));
+		Marshal.ThrowExceptionForHR(device.Activate(ref managerId, _allContexts, 0, out object manager));
 		Marshal.ThrowExceptionForHR(((IAudioSessionManager2)manager).GetSessionEnumerator(out IAudioSessionEnumerator sessions));
 		Marshal.ThrowExceptionForHR(sessions.GetCount(out int count));
 

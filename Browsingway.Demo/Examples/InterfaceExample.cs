@@ -11,7 +11,7 @@ namespace Browsingway.Demo.Examples;
 /// </summary>
 internal sealed class InterfaceExample : IExample
 {
-	private static readonly TimeSpan UpdateInterval = TimeSpan.FromSeconds(0.25);
+	private static readonly TimeSpan _updateInterval = TimeSpan.FromSeconds(0.25);
 
 	private readonly BrowsingwayPage _page;
 	private long _lastUpdate;
@@ -42,7 +42,7 @@ internal sealed class InterfaceExample : IExample
 			SendState();
 		}
 
-		if (Stopwatch.GetElapsedTime(_lastUpdate) > UpdateInterval)
+		if (Stopwatch.GetElapsedTime(_lastUpdate) > _updateInterval)
 		{
 			_lastUpdate = Stopwatch.GetTimestamp();
 			_page.PostMessage(new { Type = "framerate", Value = ImGui.GetIO().Framerate });

@@ -4,7 +4,7 @@ namespace Browsingway.Tests;
 
 public class LocalEndpointsTests
 {
-	private static readonly string[] Default = ["127.0.0.1:10501", "[::1]:10501"];
+	private static readonly string[] _default = ["127.0.0.1:10501", "[::1]:10501"];
 
 	[Theory]
 	[InlineData("http://proxy.iinact.com/overlay/cactbot/ui/config/config.html?OVERLAY_WS=ws://127.0.0.1:10502/ws", "127.0.0.1:10502")]
@@ -17,7 +17,7 @@ public class LocalEndpointsTests
 	[InlineData("https://example.com/?a=ws://127.0.0.1:1&b=ws://127.0.0.1:2", "127.0.0.1:1", "127.0.0.1:2")]
 	public void EndpointsInParametersAreFound(string url, params string[] expected)
 	{
-		Assert.Equal(Default.Concat(expected).Order(), LocalEndpoints.Find([url]).Order());
+		Assert.Equal(_default.Concat(expected).Order(), LocalEndpoints.Find([url]).Order());
 	}
 
 	[Theory]
@@ -29,6 +29,6 @@ public class LocalEndpointsTests
 	[InlineData("https://example.com/?ws=ws://127.0.0.1:99999/ws&x=%")]
 	public void OnlyTheDefaultIsUsedOtherwise(string url)
 	{
-		Assert.Equal(Default.Order(), LocalEndpoints.Find([url]).Order());
+		Assert.Equal(_default.Order(), LocalEndpoints.Find([url]).Order());
 	}
 }

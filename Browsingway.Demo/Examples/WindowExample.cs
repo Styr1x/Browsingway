@@ -8,7 +8,7 @@ namespace Browsingway.Demo.Examples;
 /// </summary>
 internal sealed class WindowExample(BrowsingwayClient client) : IExample
 {
-	private const string Html =
+	private const string _html =
 		"""
 		<style>
 			body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; font: 20px sans-serif; color: white; background: rgba(30, 60, 40, 0.8); }
@@ -56,7 +56,7 @@ internal sealed class WindowExample(BrowsingwayClient client) : IExample
 			_window.Opacity = opacity;
 
 			// With a name the window appears at the same place the next time
-			_page ??= client.CreatePage(new PageOptions { Name = "Demo", Html = Html, Window = _window });
+			_page ??= client.CreatePage(new PageOptions { Name = "Demo", Html = _html, Window = _window });
 			_page.Update(new PageOptions { Window = _window });
 		}
 

@@ -24,7 +24,7 @@ internal readonly record struct PageDrawResult(bool IsDrawn, bool IsHovered, boo
 internal sealed class WebPage
 {
 	/// <summary>A page that is not used for this long doesn't get painted anymore.</summary>
-	private static readonly TimeSpan UnusedAfter = TimeSpan.FromSeconds(0.5);
+	private static readonly TimeSpan _unusedAfter = TimeSpan.FromSeconds(0.5);
 
 	/// <summary>Maximum width and height in pixels.</summary>
 	public const int MaxSize = 8192;
@@ -71,7 +71,7 @@ internal sealed class WebPage
 	/// </summary>
 	public event Action<JsonObject>? EventRaised;
 
-	private bool IsPaused => Options.Paused || _lastUse == null || Stopwatch.GetElapsedTime(_lastUse.Value) > UnusedAfter;
+	private bool IsPaused => Options.Paused || _lastUse == null || Stopwatch.GetElapsedTime(_lastUse.Value) > _unusedAfter;
 	private bool _wasPaused = true;
 
 	#region Changes

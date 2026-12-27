@@ -29,7 +29,7 @@ namespace BrowsingwayApi;
 /// </summary>
 public sealed class BrowsingwayClient : IDisposable
 {
-	internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+	internal static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
 	{
 		DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
 		Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
@@ -106,7 +106,7 @@ public sealed class BrowsingwayClient : IDisposable
 		foreach (BrowsingwayPage page in _pages.ToArray()) page.Forget();
 	}
 
-	internal static JsonObject ToJson(object value) => (JsonObject)JsonSerializer.SerializeToNode(value, value.GetType(), JsonOptions)!;
+	internal static JsonObject ToJson(object value) => (JsonObject)JsonSerializer.SerializeToNode(value, value.GetType(), _jsonOptions)!;
 
 	internal ICallGateSubscriber<string, object> GetEvents(string page) => _pluginInterface.GetIpcSubscriber<string, object>($"Browsingway.Page.Event.{page}");
 
@@ -291,7 +291,7 @@ public sealed class BrowsingwayPage : IDisposable
 	/// Sends a message, it arrives as the "browsingway" event of the window. Wait for <see cref="Loaded"/> before you send the first one.
 	/// </summary>
 	public void PostMessage(object? message) =>
-		RunAction("postMessage", new JsonObject { ["message"] = JsonSerializer.SerializeToNode(message, BrowsingwayClient.JsonOptions) });
+		RunAction("postMessage", new JsonObject { ["message"] = JsonSerializer.SerializeToNode(message, BrowsingwayClient._jsonOptions) });
 
 	/// <summary>Opens an address, like entering it in a browser.</summary>
 	public void Navigate(string url)

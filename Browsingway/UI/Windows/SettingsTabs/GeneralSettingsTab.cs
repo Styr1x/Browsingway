@@ -10,7 +10,7 @@ namespace Browsingway.UI.Windows.SettingsTabs;
 
 internal class GeneralSettingsTab
 {
-	private const string ChatLinkWarningPopup = "Open links from chat?";
+	private const string _chatLinkWarningPopup = "Open links from chat?";
 
 	private readonly Configuration _config;
 	private readonly PluginPermissions _permissions;
@@ -206,7 +206,7 @@ internal class GeneralSettingsTab
 		{
 			if (enabled)
 			{
-				ImGui.OpenPopup(ChatLinkWarningPopup);
+				ImGui.OpenPopup(_chatLinkWarningPopup);
 			}
 			else
 			{
@@ -225,7 +225,7 @@ internal class GeneralSettingsTab
 	private void DrawChatLinkWarning()
 	{
 		ImGui.SetNextWindowPos(ImGui.GetMainViewport().GetCenter(), ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
-		if (!ImGui.BeginPopupModal(ChatLinkWarningPopup, ImGuiWindowFlags.AlwaysAutoResize))
+		if (!ImGui.BeginPopupModal(_chatLinkWarningPopup, ImGuiWindowFlags.AlwaysAutoResize))
 		{
 			return;
 		}

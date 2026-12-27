@@ -11,7 +11,7 @@ namespace Browsingway.Demo;
 /// </summary>
 public sealed class DemoPlugin : IDalamudPlugin
 {
-	private const string Command = "/bwdemo";
+	private const string _command = "/bwdemo";
 
 	private readonly IDalamudPluginInterface _pluginInterface;
 	private readonly ICommandManager _commands;
@@ -30,7 +30,7 @@ public sealed class DemoPlugin : IDalamudPlugin
 		_window = new DemoWindow(_client, Path.Combine(pluginInterface.AssemblyLocation.DirectoryName!, "web"));
 		_windowSystem.AddWindow(_window);
 
-		_commands.AddHandler(Command, new CommandInfo((_, _) => _window.Toggle()) { HelpMessage = "Opens the demo of Browsingway." });
+		_commands.AddHandler(_command, new CommandInfo((_, _) => _window.Toggle()) { HelpMessage = "Opens the demo of Browsingway." });
 		_pluginInterface.UiBuilder.Draw += Draw;
 		_pluginInterface.UiBuilder.OpenMainUi += _window.Toggle;
 	}
@@ -39,7 +39,7 @@ public sealed class DemoPlugin : IDalamudPlugin
 	{
 		_pluginInterface.UiBuilder.OpenMainUi -= _window.Toggle;
 		_pluginInterface.UiBuilder.Draw -= Draw;
-		_commands.RemoveHandler(Command);
+		_commands.RemoveHandler(_command);
 		_windowSystem.RemoveAllWindows();
 
 		// Browsingway removes all pages on its own as soon as the plugin is unloaded

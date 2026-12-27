@@ -9,13 +9,13 @@ namespace Browsingway.Renderer;
 /// </summary>
 internal class LocalAccessHandler(Func<string, bool> isAllowed) : PermissionHandler
 {
-	private const PermissionRequestType LocalAccess =
+	private const PermissionRequestType _localAccess =
 		PermissionRequestType.LocalNetworkAccess | PermissionRequestType.LocalNetwork | PermissionRequestType.LoopbackNetwork;
 
 	protected override bool OnShowPermissionPrompt(IWebBrowser chromiumWebBrowser, IBrowser browser, ulong promptId, string requestingOrigin,
 		PermissionRequestType requestedPermissions, IPermissionPromptCallback callback)
 	{
-		if ((requestedPermissions & ~LocalAccess) != 0)
+		if ((requestedPermissions & ~_localAccess) != 0)
 		{
 			// Something else, e.g. the location
 			return false;

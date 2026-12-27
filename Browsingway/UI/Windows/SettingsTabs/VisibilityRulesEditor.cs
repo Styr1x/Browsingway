@@ -11,11 +11,11 @@ namespace Browsingway.UI.Windows.SettingsTabs;
 /// </summary>
 internal static partial class VisibilityRulesEditor
 {
-	private static readonly Vector4 WarningColor = new(1f, 0.8f, 0f, 1f);
-	private static readonly Vector4 HelpTextColor = new(0.4f, 0.4f, 0.4f, 1f);
-	private static readonly Vector4 SubtleTextColor = new(0.5f, 0.5f, 0.5f, 1f);
+	private static readonly Vector4 _warningColor = new(1f, 0.8f, 0f, 1f);
+	private static readonly Vector4 _helpTextColor = new(0.4f, 0.4f, 0.4f, 1f);
+	private static readonly Vector4 _subtleTextColor = new(0.5f, 0.5f, 0.5f, 1f);
 
-	private static readonly (string Name, VisibilityRule Rule)[] RulePresets =
+	private static readonly (string Name, VisibilityRule Rule)[] _rulePresets =
 	[
 		("Show in combat", new VisibilityRule { Trigger = VisibilityTrigger.InCombat, Action = VisibilityAction.Show }),
 		("Hide out of combat", new VisibilityRule { Negated = true, Trigger = VisibilityTrigger.InCombat, Action = VisibilityAction.Hide }),
@@ -70,7 +70,7 @@ internal static partial class VisibilityRulesEditor
 			// Conflict warning
 			if (hasConflict)
 			{
-				ImGui.TextColored(WarningColor, "!");
+				ImGui.TextColored(_warningColor, "!");
 				if (ImGui.IsItemHovered())
 					ImGui.SetTooltip(conflictMessage);
 				ImGui.SameLine();
@@ -97,7 +97,7 @@ internal static partial class VisibilityRulesEditor
 
 			// Summary tooltip
 			ImGui.SameLine();
-			ImGui.TextColored(HelpTextColor, "?");
+			ImGui.TextColored(_helpTextColor, "?");
 			if (ImGui.IsItemHovered())
 				ImGui.SetTooltip(GetRuleSummary(rule));
 
@@ -195,7 +195,7 @@ internal static partial class VisibilityRulesEditor
 		}
 		else
 		{
-			ImGui.TextColored(SubtleTextColor, "(+delay)");
+			ImGui.TextColored(_subtleTextColor, "(+delay)");
 			if (ImGui.IsItemHovered())
 				ImGui.SetTooltip("Click to add a delay");
 			if (ImGui.IsItemClicked())
@@ -220,7 +220,7 @@ internal static partial class VisibilityRulesEditor
 		ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
 		if (ImGui.BeginCombo("##Presets", "Add from preset..."))
 		{
-			foreach (var (name, preset) in RulePresets)
+			foreach (var (name, preset) in _rulePresets)
 			{
 				if (ImGui.Selectable(name))
 				{

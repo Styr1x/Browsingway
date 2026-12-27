@@ -4,7 +4,7 @@ namespace Browsingway.Tests;
 
 public class ConfigurationMigrationTests
 {
-	private static readonly bool[] Bools = [false, true];
+	private static readonly bool[] _bools = [false, true];
 
 	/// <summary>
 	/// Every combination of the old settings has to behave exactly like it did in 1.x, in every game state.
@@ -12,11 +12,11 @@ public class ConfigurationMigrationTests
 	[Fact]
 	public void MigratedOverlaysBehaveLikeBefore()
 	{
-		foreach (bool disabled in Bools)
-		foreach (bool hidden in Bools)
-		foreach (bool actOptimizations in Bools)
-		foreach (bool hideOutOfCombat in Bools)
-		foreach (bool hideInPvP in Bools)
+		foreach (bool disabled in _bools)
+		foreach (bool hidden in _bools)
+		foreach (bool actOptimizations in _bools)
+		foreach (bool hideOutOfCombat in _bools)
+		foreach (bool hideInPvP in _bools)
 		foreach (int hideDelay in new[] { 0, 3, 30 })
 		{
 			InlayConfiguration inlay = new()
@@ -26,9 +26,9 @@ public class ConfigurationMigrationTests
 			};
 			OverlayConfiguration overlay = Migrate(inlay);
 
-			foreach (bool act in Bools)
-			foreach (bool combat in Bools)
-			foreach (bool pvp in Bools)
+			foreach (bool act in _bools)
+			foreach (bool combat in _bools)
+			foreach (bool pvp in _bools)
 			foreach (int seconds in new[] { 0, 2, 4, 10, 60 })
 			{
 				GameEnvironment environment = new()

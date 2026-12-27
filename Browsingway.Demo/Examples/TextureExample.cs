@@ -9,7 +9,7 @@ namespace Browsingway.Demo.Examples;
 /// </summary>
 internal sealed class TextureExample(BrowsingwayClient client, BrowsingwayPage website) : IExample
 {
-	private const string HudHtml =
+	private const string _hudHtml =
 		"""
 		<style>
 			body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; font: bold 28px sans-serif; color: white; }
@@ -38,7 +38,7 @@ internal sealed class TextureExample(BrowsingwayClient client, BrowsingwayPage w
 	{
 		if (ImGui.Checkbox("Show a clock at the top of the screen, without any window", ref _isHudVisible) && _isHudVisible)
 		{
-			_hud ??= client.CreatePage(new PageOptions { Html = HudHtml, Width = 500, Height = 160 });
+			_hud ??= client.CreatePage(new PageOptions { Html = _hudHtml, Width = 500, Height = 160 });
 		}
 
 		ImGui.Checkbox("Rotate", ref _isRotating);

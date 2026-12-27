@@ -15,7 +15,7 @@ namespace Browsingway.DevHost;
 /// </summary>
 internal sealed unsafe class GameWindow : Form
 {
-	private const DXGI_FORMAT BackBufferFormat = DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM;
+	private const DXGI_FORMAT _backBufferFormat = DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM;
 
 	private readonly IDXGISwapChain* _swapChain;
 	private readonly ID3D11DeviceContext* _context;
@@ -33,7 +33,7 @@ internal sealed unsafe class GameWindow : Form
 		DXGI_SWAP_CHAIN_DESC desc = new()
 		{
 			BufferCount = 2,
-			BufferDesc = new DXGI_MODE_DESC { Width = (uint)ClientSize.Width, Height = (uint)ClientSize.Height, Format = BackBufferFormat },
+			BufferDesc = new DXGI_MODE_DESC { Width = (uint)ClientSize.Width, Height = (uint)ClientSize.Height, Format = _backBufferFormat },
 			BufferUsage = DXGI.DXGI_USAGE_RENDER_TARGET_OUTPUT,
 			OutputWindow = (HWND)Handle,
 			SampleDesc = new DXGI_SAMPLE_DESC { Count = 1 },

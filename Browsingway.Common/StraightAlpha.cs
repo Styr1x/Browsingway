@@ -10,7 +10,7 @@ namespace Browsingway.Common;
 /// </summary>
 public static class StraightAlpha
 {
-	private const uint AlphaMask = 0xFF000000;
+	private const uint _alphaMask = 0xFF000000;
 
 	/// <summary>
 	/// Converts pixels with 4 bytes each, alpha is the last one.
@@ -25,10 +25,10 @@ public static class StraightAlpha
 			for (; i <= premultiplied.Length - Vector256<uint>.Count; i += Vector256<uint>.Count)
 			{
 				Vector256<uint> pixels = Vector256.LoadUnsafe(ref source, (nuint)i);
-				Vector256<uint> alpha = pixels & Vector256.Create(AlphaMask);
+				Vector256<uint> alpha = pixels & Vector256.Create(_alphaMask);
 
 				// Most pixels are completely opaque or completely transparent
-				bool isUnchanged = Vector256.EqualsAll(alpha, Vector256.Create(AlphaMask)) || Vector256.EqualsAll(pixels, Vector256<uint>.Zero);
+				bool isUnchanged = Vector256.EqualsAll(alpha, Vector256.Create(_alphaMask)) || Vector256.EqualsAll(pixels, Vector256<uint>.Zero);
 				(isUnchanged ? pixels : Convert(pixels, alpha)).StoreUnsafe(ref destination, (nuint)i);
 			}
 		}
@@ -62,7 +62,7 @@ public static class StraightAlpha
 		}
 
 		float factor = 255f / alpha;
-		return (pixel & AlphaMask) | ConvertChannel(0) | ConvertChannel(8) | ConvertChannel(16);
+		return (pixel & _alphaMask) | ConvertChannel(0) | ConvertChannel(8) | ConvertChannel(16);
 
 		uint ConvertChannel(int shift) => (uint)Math.Min((((pixel >> shift) & 0xFF) * factor) + 0.5f, 255f) << shift;
 	}

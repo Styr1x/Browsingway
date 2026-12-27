@@ -21,7 +21,7 @@ internal sealed class IpcException(string code, string message, string? fieldNam
 /// </summary>
 internal sealed class IpcRequest
 {
-	private static readonly JsonDocumentOptions Options = new() { AllowDuplicateProperties = false };
+	private static readonly JsonDocumentOptions _options = new() { AllowDuplicateProperties = false };
 
 	private readonly JsonObject _json;
 	private readonly string _path;
@@ -38,7 +38,7 @@ internal sealed class IpcRequest
 	{
 		try
 		{
-			if (JsonNode.Parse(json ?? "", documentOptions: Options) is JsonObject value) return new IpcRequest(value, "");
+			if (JsonNode.Parse(json ?? "", documentOptions: _options) is JsonObject value) return new IpcRequest(value, "");
 		}
 		catch (JsonException)
 		{

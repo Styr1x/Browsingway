@@ -48,9 +48,9 @@ internal sealed class BrowserTab
 
 internal sealed class BrowserWindow : Window, IDisposable
 {
-	private const int MaxUrlLength = 2048;
-	private const int MaxFaviconSize = 64;
-	private static readonly TimeSpan BlockedButtonDelay = TimeSpan.FromSeconds(0.5);
+	private const int _maxUrlLength = 2048;
+	private const int _maxFaviconSize = 64;
+	private static readonly TimeSpan _blockedButtonDelay = TimeSpan.FromSeconds(0.5);
 
 	private readonly ServiceContainer _services;
 	private readonly OverlayManager _overlayManager;
@@ -446,7 +446,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 			}
 
 			// Editing mode - regular input
-			if (ImGui.InputText("##UrlInput", ref activeTab.UrlInput, MaxUrlLength, ImGuiInputTextFlags.EnterReturnsTrue))
+			if (ImGui.InputText("##UrlInput", ref activeTab.UrlInput, _maxUrlLength, ImGuiInputTextFlags.EnterReturnsTrue))
 			{
 				NavigateCurrentTab(activeTab.UrlInput);
 				_urlBarFocused = false;
@@ -483,7 +483,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 			hovered ? bgHoverColor : bgColor, ImGui.GetStyle().FrameRounding);
 
 		// Parse URL to find domain parts
-		string url = tab.Url.Length > MaxUrlLength ? tab.Url[..MaxUrlLength] : tab.Url;
+		string url = tab.Url.Length > _maxUrlLength ? tab.Url[.._maxUrlLength] : tab.Url;
 		string scheme = "";
 		string subdomain = "";
 		string mainDomain = "";
@@ -657,7 +657,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		ImGuiHelpers.ScaledDummy(10);
 
 		// A page could open this right under the cursor of someone who is clicking
-		using (ImRaii.Disabled(Stopwatch.GetElapsedTime(tab.BlockedAt) < BlockedButtonDelay))
+		using (ImRaii.Disabled(Stopwatch.GetElapsedTime(tab.BlockedAt) < _blockedButtonDelay))
 		{
 			if (site != null)
 			{
@@ -1048,7 +1048,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 	{
 		// Never trust the size, the renderer deals with untrusted content
 		int size = msg.Size;
-		if (size is <= 0 or > MaxFaviconSize || msg.Pixels.Length != size * size * 4)
+		if (size is <= 0 or > _maxFaviconSize || msg.Pixels.Length != size * size * 4)
 		{
 			_services.PluginLog.Warning("Ignored a favicon with an invalid size");
 			return;

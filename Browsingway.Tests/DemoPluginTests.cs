@@ -16,7 +16,7 @@ namespace Browsingway.Tests;
 /// </summary>
 public sealed class DemoPluginTests : IpcTestBase
 {
-	private const string DemoName = "Browsingway.Demo";
+	private const string _demoName = "Browsingway.Demo";
 
 	private DemoPlugin? _demo;
 
@@ -44,7 +44,7 @@ public sealed class DemoPluginTests : IpcTestBase
 		Open();
 
 		Assert.Equal("Browsingway Demo", Permissions.NextQuestion?.Name);
-		Assert.All(Pages.Pages, p => Assert.Equal(DemoName, p.Owner));
+		Assert.All(Pages.Pages, p => Assert.Equal(_demoName, p.Owner));
 		AllowDemo();
 		WaitUntil(() => ClicksInPage() == "0", "the interface shows the state of the plugin");
 	}
@@ -104,7 +104,7 @@ public sealed class DemoPluginTests : IpcTestBase
 		Assert.Empty(Pages.Pages);
 		Assert.Empty(WindowSystem.Windows);
 		Assert.False(Dalamud.RunCommand("/bwdemo"));
-		Assert.Equal([], Dalamud.Ipc.GetSubscribedChannels(DemoName));
+		Assert.Equal([], Dalamud.Ipc.GetSubscribedChannels(_demoName));
 
 		// The answer of the user is still valid after an update
 		Load();
@@ -131,14 +131,14 @@ public sealed class DemoPluginTests : IpcTestBase
 		OpenAndAllow();
 		GeneralSettingsTab settings = new(Config, Permissions);
 
-		settings._pluginPermissions[DemoName] = false;
+		settings._pluginPermissions[_demoName] = false;
 		Run(0.1);
 		Assert.NotEmpty(Pages.Pages);
 		settings.ApplyChanges();
 		Run(0.1);
 		Assert.Empty(Pages.Pages);
 
-		settings._pluginPermissions[DemoName] = true;
+		settings._pluginPermissions[_demoName] = true;
 		settings.ApplyChanges();
 		UseLocalWebsite();
 		WaitUntil(() => ClicksInPage() == "0", "the interface is back");
@@ -152,7 +152,7 @@ public sealed class DemoPluginTests : IpcTestBase
 		WaitUntil(() => ClicksInPage() == "1", "the click is counted");
 
 		Ipc.Dispose();
-		Pages.RemoveAll(DemoName);
+		Pages.RemoveAll(_demoName);
 		Run(0.3);
 		Assert.Empty(Pages.Pages);
 
@@ -167,14 +167,14 @@ public sealed class DemoPluginTests : IpcTestBase
 	private WebPage Interface => Pages.Pages.Single(p => p.Options.Folder != null);
 	private float _lastClickY;
 
-	private void Load() => _demo = new DemoPlugin(Dalamud.CreatePluginInterface(DemoName, "Browsingway Demo", DevPaths.DemoDir), Dalamud.Services.Framework,
+	private void Load() => _demo = new DemoPlugin(Dalamud.CreatePluginInterface(_demoName, "Browsingway Demo", DevPaths.DemoDir), Dalamud.Services.Framework,
 		Dalamud.Services.PluginLog, Dalamud.Services.CommandManager);
 
 	private void Unload()
 	{
 		_demo!.Dispose();
 		_demo = null;
-		Dalamud.ReportPluginChange(PluginListInvalidationKind.Unloaded, DemoName);
+		Dalamud.ReportPluginChange(PluginListInvalidationKind.Unloaded, _demoName);
 		Run(0.1);
 	}
 
@@ -192,7 +192,7 @@ public sealed class DemoPluginTests : IpcTestBase
 		WaitUntil(() => ClicksInPage() == "0", "the interface is loaded");
 	}
 
-	private void AllowDemo() => Permissions.Set(new CallingPlugin(DemoName, "Browsingway Demo"), true);
+	private void AllowDemo() => Permissions.Set(new CallingPlugin(_demoName, "Browsingway Demo"), true);
 
 	/// <summary>
 	/// Tests should not depend on the internet. Changes are sent with a delay, so the original address is never opened.

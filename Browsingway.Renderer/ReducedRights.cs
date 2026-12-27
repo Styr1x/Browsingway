@@ -15,9 +15,9 @@ namespace Browsingway.Renderer;
 internal static unsafe class ReducedRights
 {
 	// Mandatory label: low integrity, processes below it can't write
-	private const string LowIntegrity = "S:(ML;;NW;;;LW)";
-	private const string LowIntegrityWithChildren = "S:(ML;OICI;NW;;;LW)";
-	private const uint LabelSecurityInformation = 0x10;
+	private const string _lowIntegrity = "S:(ML;;NW;;;LW)";
+	private const string _lowIntegrityWithChildren = "S:(ML;OICI;NW;;;LW)";
+	private const uint _labelSecurityInformation = 0x10;
 
 	/// <summary>
 	/// Gives up the rights of this process. There is no way back, so everything that needs them has to be opened before,
@@ -61,13 +61,13 @@ internal static unsafe class ReducedRights
 
 		Console.WriteLine("Preparing the browser cache, this is only done once and can take a few seconds.");
 		Stopwatch stopwatch = Stopwatch.StartNew();
-		SetFileLabel(directory, LowIntegrityWithChildren);
+		SetFileLabel(directory, _lowIntegrityWithChildren);
 
 		EnumerationOptions options = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
 		int count = 0;
 		foreach (FileSystemInfo entry in new DirectoryInfo(directory).EnumerateFileSystemInfos("*", options))
 		{
-			SetFileLabel(entry.FullName, entry is DirectoryInfo ? LowIntegrityWithChildren : LowIntegrity);
+			SetFileLabel(entry.FullName, entry is DirectoryInfo ? _lowIntegrityWithChildren : _lowIntegrity);
 			count++;
 		}
 
@@ -80,7 +80,7 @@ internal static unsafe class ReducedRights
 		using SecurityDescriptor descriptor = new(label);
 		fixed (char* pathPointer = path)
 		{
-			uint error = SetNamedSecurityInfoW(pathPointer, SE_OBJECT_TYPE.SE_FILE_OBJECT, LabelSecurityInformation, null, null, null, descriptor.GetLabel());
+			uint error = SetNamedSecurityInfoW(pathPointer, SE_OBJECT_TYPE.SE_FILE_OBJECT, _labelSecurityInformation, null, null, null, descriptor.GetLabel());
 			if (error is not (TerraFX.Interop.Windows.ERROR.ERROR_SUCCESS or TerraFX.Interop.Windows.ERROR.ERROR_FILE_NOT_FOUND or TerraFX.Interop.Windows.ERROR.ERROR_PATH_NOT_FOUND))
 			{
 				throw new Win32Exception((int)error, $"{path}: {new Win32Exception((int)error).Message}");
@@ -90,8 +90,8 @@ internal static unsafe class ReducedRights
 
 	private static void SetProcessLabel()
 	{
-		using SecurityDescriptor descriptor = new(LowIntegrity);
-		ThrowIfFailed(SetKernelObjectSecurity(GetCurrentProcess(), LabelSecurityInformation, descriptor.Handle));
+		using SecurityDescriptor descriptor = new(_lowIntegrity);
+		ThrowIfFailed(SetKernelObjectSecurity(GetCurrentProcess(), _labelSecurityInformation, descriptor.Handle));
 	}
 
 	private static void LowerToken()

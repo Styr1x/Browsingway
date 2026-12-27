@@ -9,7 +9,7 @@ namespace Browsingway.DevHost;
 /// </summary>
 internal sealed class PluginHost(FakeDalamud dalamud) : IDisposable
 {
-	private const string DemoName = "Browsingway.Demo";
+	private const string _demoName = "Browsingway.Demo";
 
 	private Plugin? _browsingway;
 	private DemoPlugin? _demo;
@@ -37,13 +37,13 @@ internal sealed class PluginHost(FakeDalamud dalamud) : IDisposable
 			{
 				_demo.Dispose();
 				_demo = null;
-				dalamud.ReportPluginChange(PluginListInvalidationKind.Unloaded, DemoName);
+				dalamud.ReportPluginChange(PluginListInvalidationKind.Unloaded, _demoName);
 			}
 			else
 			{
-				_demo = new DemoPlugin(dalamud.CreatePluginInterface(DemoName, "Browsingway Demo", DevPaths.DemoDir), dalamud.Services.Framework,
+				_demo = new DemoPlugin(dalamud.CreatePluginInterface(_demoName, "Browsingway Demo", DevPaths.DemoDir), dalamud.Services.Framework,
 					dalamud.Services.PluginLog, dalamud.Services.CommandManager);
-				dalamud.ReportPluginChange(PluginListInvalidationKind.Loaded, DemoName);
+				dalamud.ReportPluginChange(PluginListInvalidationKind.Loaded, _demoName);
 			}
 		}
 	}

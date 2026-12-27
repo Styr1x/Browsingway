@@ -4,9 +4,9 @@ namespace Browsingway.Tests;
 
 public class VisibilityEvaluatorTests
 {
-	private static readonly VisibilityRule DisableWithoutAct = new() { Negated = true, Trigger = VisibilityTrigger.ActAvailable, Action = VisibilityAction.Disable };
-	private static readonly VisibilityRule EnableWithAct = new() { Trigger = VisibilityTrigger.ActAvailable, Action = VisibilityAction.Enable };
-	private static readonly VisibilityRule HideOutOfCombat = new() { Negated = true, Trigger = VisibilityTrigger.InCombat, Action = VisibilityAction.Hide };
+	private static readonly VisibilityRule _disableWithoutAct = new() { Negated = true, Trigger = VisibilityTrigger.ActAvailable, Action = VisibilityAction.Disable };
+	private static readonly VisibilityRule _enableWithAct = new() { Trigger = VisibilityTrigger.ActAvailable, Action = VisibilityAction.Enable };
+	private static readonly VisibilityRule _hideOutOfCombat = new() { Negated = true, Trigger = VisibilityTrigger.InCombat, Action = VisibilityAction.Hide };
 
 	[Theory]
 	[InlineData(VisibilityAction.Show, BaseVisibility.Visible, BaseVisibility.Visible, BaseVisibility.Visible)]
@@ -36,11 +36,11 @@ public class VisibilityEvaluatorTests
 		GameEnvironment environment = new() { IsActAvailable = isActAvailable, IsInCombat = isInCombat };
 
 		// The order doesn't matter here
-		Assert.Equal(expected, VisibilityEvaluator.ComputeVisibility(BaseVisibility.Visible, [HideOutOfCombat, DisableWithoutAct], environment));
-		Assert.Equal(expected, VisibilityEvaluator.ComputeVisibility(BaseVisibility.Visible, [DisableWithoutAct, HideOutOfCombat], environment));
+		Assert.Equal(expected, VisibilityEvaluator.ComputeVisibility(BaseVisibility.Visible, [_hideOutOfCombat, _disableWithoutAct], environment));
+		Assert.Equal(expected, VisibilityEvaluator.ComputeVisibility(BaseVisibility.Visible, [_disableWithoutAct, _hideOutOfCombat], environment));
 
 		// Has to be enabled before it can be hidden
-		Assert.Equal(expected, VisibilityEvaluator.ComputeVisibility(BaseVisibility.Disabled, [EnableWithAct, HideOutOfCombat], environment));
+		Assert.Equal(expected, VisibilityEvaluator.ComputeVisibility(BaseVisibility.Disabled, [_enableWithAct, _hideOutOfCombat], environment));
 	}
 
 	[Fact]
@@ -48,6 +48,6 @@ public class VisibilityEvaluatorTests
 	{
 		GameEnvironment environment = new() { IsActAvailable = true, IsInCombat = false };
 
-		Assert.Equal(BaseVisibility.Visible, VisibilityEvaluator.ComputeVisibility(BaseVisibility.Disabled, [HideOutOfCombat, EnableWithAct], environment));
+		Assert.Equal(BaseVisibility.Visible, VisibilityEvaluator.ComputeVisibility(BaseVisibility.Disabled, [_hideOutOfCombat, _enableWithAct], environment));
 	}
 }

@@ -8,7 +8,7 @@ namespace Browsingway;
 internal sealed class Configuration : IPluginConfiguration
 {
 	// Current version of the configuration schema
-	private const int CurrentVersion = 1;
+	private const int _currentVersion = 1;
 
 	/// <summary>Storage of the browser window.</summary>
 	public const string BrowserStorageName = "Browser Tab";
@@ -38,7 +38,7 @@ internal sealed class Configuration : IPluginConfiguration
 	/// Defines all configuration migrations in order.
 	/// Each migration transforms from version n to version n+1.
 	/// </summary>
-	private static readonly Dictionary<int, Func<Configuration, bool>> Migrations = new()
+	private static readonly Dictionary<int, Func<Configuration, bool>> _migrations = new()
 	{
 		// Version 0 -> 1: Migrate Inlays to Overlays, add Position enum, percentage-based positioning
 		[0] = config => MigrateV0ToV1(config),
@@ -55,9 +55,9 @@ internal sealed class Configuration : IPluginConfiguration
 		var migrationPerformed = false;
 
 		// Run all migrations sequentially until we reach the current version
-		while (Version < CurrentVersion)
+		while (Version < _currentVersion)
 		{
-			if (Migrations.TryGetValue(Version, out var migration))
+			if (_migrations.TryGetValue(Version, out var migration))
 			{
 				if (migration(this))
 				{

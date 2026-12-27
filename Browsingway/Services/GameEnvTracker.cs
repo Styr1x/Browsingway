@@ -10,7 +10,7 @@ namespace Browsingway.Services;
 /// </summary>
 internal sealed class GameEnvTracker : IDisposable
 {
-	private const int UpdateIntervalMs = 500;
+	private const int _updateIntervalMs = 500;
 
 	private readonly ServiceContainer _services;
 	private readonly ActManager _actManager;
@@ -55,7 +55,7 @@ internal sealed class GameEnvTracker : IDisposable
 	private void OnFrameworkUpdate(IFramework framework)
 	{
 		// Throttle updates to reduce load
-		if (_updateTimer.ElapsedMilliseconds < UpdateIntervalMs)
+		if (_updateTimer.ElapsedMilliseconds < _updateIntervalMs)
 			return;
 
 		_updateTimer.Restart();

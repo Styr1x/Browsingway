@@ -10,7 +10,7 @@ namespace Browsingway.UI.Windows;
 /// </summary>
 internal sealed class UpdateWindow : Window
 {
-	private const string WhatsNewUrl = "https://github.com/Styr1x/Browsingway#whats-new-in-20";
+	private const string _whatsNewUrl = "https://github.com/Styr1x/Browsingway#whats-new-in-20";
 
 	private readonly Configuration _config;
 	private readonly Action _saveConfig;
@@ -56,7 +56,7 @@ internal sealed class UpdateWindow : Window
 
 		if (ImGui.Button("Open settings")) _openSettings();
 		ImGui.SameLine();
-		if (ImGui.Button("What's new")) _openUrl(WhatsNewUrl);
+		if (ImGui.Button("What's new")) _openUrl(_whatsNewUrl);
 		if (ImGui.IsItemHovered()) ImGui.SetTooltip("Opens the page of Browsingway on GitHub in the browser window");
 		ImGui.SameLine();
 		if (ImGui.Button("Close")) IsOpen = false;

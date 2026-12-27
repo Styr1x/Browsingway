@@ -15,7 +15,7 @@ namespace Browsingway.Tests;
 /// </summary>
 public sealed class WebPageTests : UiTest
 {
-	private const string White = "<body style='margin: 0; background: white'>text";
+	private const string _white = "<body style='margin: 0; background: white'>text";
 
 	private readonly WebPageManager _pages;
 	private readonly List<JsonObject> _events = [];
@@ -265,9 +265,9 @@ public sealed class WebPageTests : UiTest
 	[RendererFact]
 	public void AllPagesOfAPluginCanBeRemoved()
 	{
-		Show(new WebPageOptions { Html = White }, "A");
-		WebPage other = Show(new WebPageOptions { Html = White }, "B");
-		Show(new WebPageOptions { Html = White }, "A");
+		Show(new WebPageOptions { Html = _white }, "A");
+		WebPage other = Show(new WebPageOptions { Html = _white }, "B");
+		Show(new WebPageOptions { Html = _white }, "A");
 		_drawnPage = null;
 
 		_pages.RemoveAll("A");
@@ -345,7 +345,7 @@ public sealed class WebPageTests : UiTest
 	[RendererFact]
 	public void ThePageHasTheSizeItIsDrawnWith()
 	{
-		WebPage page = Show(new WebPageOptions { Html = White });
+		WebPage page = Show(new WebPageOptions { Html = _white });
 		WaitUntilPainted(page, 0xFFFFFFFF);
 
 		_size = new Vector2(500, 200);

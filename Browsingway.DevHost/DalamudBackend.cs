@@ -13,9 +13,9 @@ namespace Browsingway.DevHost;
 /// </summary>
 internal sealed unsafe class DalamudBackend : IDisposable
 {
-	private const BindingFlags AnyMember = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+	private const BindingFlags _anyMember = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
-	private static readonly Assembly Dalamud = typeof(WindowSystem).Assembly;
+	private static readonly Assembly _dalamud = typeof(WindowSystem).Assembly;
 
 	private readonly object _backend;
 	private readonly Action _render;
@@ -29,7 +29,7 @@ internal sealed unsafe class DalamudBackend : IDisposable
 		DalamudServices.Provide();
 
 		Type type = GetType("Dalamud.Interface.ImGuiBackend.Dx11Win32Backend");
-		ConstructorInfo constructor = type.GetConstructor(AnyMember, [typeof(IDXGISwapChain*)]) ?? throw new MissingMethodException(type.Name, ".ctor");
+		ConstructorInfo constructor = type.GetConstructor(_anyMember, [typeof(IDXGISwapChain*)]) ?? throw new MissingMethodException(type.Name, ".ctor");
 		_backend = constructor.Invoke([Pointer.Box(swapChain, typeof(IDXGISwapChain*))]);
 		_render = CreateDelegate<Action>("Render");
 		_rebuildFonts = CreateDelegate<Action>("InvalidateFonts");
@@ -37,7 +37,7 @@ internal sealed unsafe class DalamudBackend : IDisposable
 		_postResize = CreateDelegate<Action<int, int>>("OnPostResize");
 		_processWndProc = CreateDelegate<Func<HWND, uint, WPARAM, LPARAM, nint?>>("ProcessWndProcW");
 
-		EventInfo buildUiEvent = type.GetEvent("BuildUi", AnyMember)!;
+		EventInfo buildUiEvent = type.GetEvent("BuildUi", _anyMember)!;
 		buildUiEvent.AddEventHandler(_backend, Delegate.CreateDelegate(buildUiEvent.EventHandlerType!, buildUi.Target, buildUi.Method));
 	}
 
@@ -66,12 +66,12 @@ internal sealed unsafe class DalamudBackend : IDisposable
 
 	private static void SetProperty(object target, string name, object value)
 	{
-		PropertyInfo property = target.GetType().GetProperty(name, AnyMember) ?? throw new MissingMemberException(target.GetType().Name, name);
+		PropertyInfo property = target.GetType().GetProperty(name, _anyMember) ?? throw new MissingMemberException(target.GetType().Name, name);
 		property.SetValue(target, value);
 	}
 
-	private static Type GetType(string name) => Dalamud.GetType(name, true)!;
+	private static Type GetType(string name) => _dalamud.GetType(name, true)!;
 
 	private T CreateDelegate<T>(string method) where T : Delegate
-		=> _backend.GetType().GetMethod(method, AnyMember)?.CreateDelegate<T>(_backend) ?? throw new MissingMethodException(_backend.GetType().Name, method);
+		=> _backend.GetType().GetMethod(method, _anyMember)?.CreateDelegate<T>(_backend) ?? throw new MissingMethodException(_backend.GetType().Name, method);
 }

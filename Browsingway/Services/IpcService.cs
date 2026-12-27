@@ -16,19 +16,19 @@ namespace Browsingway.Services;
 /// </summary>
 internal sealed class IpcService : IDisposable
 {
-	private const int ApiVersion = 1;
-	private const int MaxPages = 20;
+	private const int _apiVersion = 1;
+	private const int _maxPages = 20;
 
-	private static readonly string[] Features = ["page.draw", "page.texture", "page.input", "page.html", "page.folder", "page.window", "overlay.suggest"];
+	private static readonly string[] _features = ["page.draw", "page.texture", "page.input", "page.html", "page.folder", "page.window", "overlay.suggest"];
 
-	private static readonly Dictionary<string, WindowPlacement> Placements = new()
+	private static readonly Dictionary<string, WindowPlacement> _placements = new()
 	{
 		["free"] = WindowPlacement.Free,
 		["anchored"] = WindowPlacement.Anchored,
 		["fullscreen"] = WindowPlacement.Fullscreen
 	};
 
-	private static readonly Dictionary<string, ScreenPositionMode> Anchors = new()
+	private static readonly Dictionary<string, ScreenPositionMode> _anchors = new()
 	{
 		["topLeft"] = ScreenPositionMode.TopLeft,
 		["top"] = ScreenPositionMode.Top,
@@ -41,21 +41,21 @@ internal sealed class IpcService : IDisposable
 		["bottomRight"] = ScreenPositionMode.BottomRight
 	};
 
-	private static readonly Dictionary<string, MouseButton> MouseButtons = new()
+	private static readonly Dictionary<string, MouseButton> _mouseButtons = new()
 	{
 		["left"] = MouseButton.Primary,
 		["right"] = MouseButton.Secondary,
 		["middle"] = MouseButton.Tertiary
 	};
 
-	private static readonly Dictionary<string, BaseVisibility> Visibilities = new()
+	private static readonly Dictionary<string, BaseVisibility> _visibilities = new()
 	{
 		["visible"] = BaseVisibility.Visible,
 		["hidden"] = BaseVisibility.Hidden,
 		["disabled"] = BaseVisibility.Disabled
 	};
 
-	private static readonly Dictionary<string, VisibilityTrigger> Triggers = new()
+	private static readonly Dictionary<string, VisibilityTrigger> _triggers = new()
 	{
 		["actAvailable"] = VisibilityTrigger.ActAvailable,
 		["inCombat"] = VisibilityTrigger.InCombat,
@@ -64,7 +64,7 @@ internal sealed class IpcService : IDisposable
 		["loggedIn"] = VisibilityTrigger.LoggedIn
 	};
 
-	private static readonly Dictionary<string, VisibilityAction> Actions = new()
+	private static readonly Dictionary<string, VisibilityAction> _actions = new()
 	{
 		["show"] = VisibilityAction.Show,
 		["hide"] = VisibilityAction.Hide,
@@ -110,7 +110,7 @@ internal sealed class IpcService : IDisposable
 		Register("Page.Remove", RemovePage);
 		Register("Overlay.Suggest", SuggestOverlay);
 
-		SendMessage("Ready", new JsonObject { ["apiVersion"] = ApiVersion });
+		SendMessage("Ready", new JsonObject { ["apiVersion"] = _apiVersion });
 	}
 
 	public void Dispose()
@@ -212,9 +212,9 @@ internal sealed class IpcService : IDisposable
 
 	private JsonObject GetInfo(IpcRequest request, CallingPlugin caller) => new()
 	{
-		["apiVersion"] = ApiVersion,
+		["apiVersion"] = _apiVersion,
 		["pluginVersion"] = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3),
-		["features"] = new JsonArray([.. Features.Select(f => (JsonNode)f)]),
+		["features"] = new JsonArray([.. _features.Select(f => (JsonNode)f)]),
 		["permission"] = GetPermission(caller.InternalName)
 	};
 
@@ -250,9 +250,9 @@ internal sealed class IpcService : IDisposable
 		WebPageOptions options = ReadOptions(request, new WebPageOptions());
 		if (options is { Url: null, Html: null, Folder: null }) throw IpcException.Missing("url");
 
-		if (_pages.Pages.Count(p => p.Owner == caller.InternalName) >= MaxPages)
+		if (_pages.Pages.Count(p => p.Owner == caller.InternalName) >= _maxPages)
 		{
-			throw new IpcException("limit_reached", $"A plugin can have {MaxPages} pages");
+			throw new IpcException("limit_reached", $"A plugin can have {_maxPages} pages");
 		}
 
 		_permissions.Ask(caller, isExplicit: false);
@@ -351,12 +351,12 @@ internal sealed class IpcService : IDisposable
 				page.SendMouse(ReadPosition(request));
 				break;
 			case "mouseDown":
-				MouseButton down = request.GetChoice("button", MouseButtons) ?? MouseButton.Primary;
+				MouseButton down = request.GetChoice("button", _mouseButtons) ?? MouseButton.Primary;
 				bool isDoubleClick = request.GetInt("clicks", 1, 2) == 2;
 				page.SendMouse(ReadPosition(request), down: down, doubleClicked: isDoubleClick ? down : MouseButton.None);
 				break;
 			case "mouseUp":
-				page.SendMouse(ReadPosition(request), up: request.GetChoice("button", MouseButtons) ?? MouseButton.Primary);
+				page.SendMouse(ReadPosition(request), up: request.GetChoice("button", _mouseButtons) ?? MouseButton.Primary);
 				break;
 			case "mouseWheel":
 				page.SendMouse(ReadPosition(request), wheel: new Vector2(request.GetFloat("deltaX", -1000, 1000) ?? 0, request.GetFloat("deltaY", -1000, 1000) ?? 0));
@@ -436,7 +436,7 @@ internal sealed class IpcService : IDisposable
 
 	private static WebPageWindowOptions ReadWindow(IpcRequest request, WebPageWindowOptions current)
 	{
-		WindowPlacement placement = request.GetChoice("placement", Placements) ?? current.Placement;
+		WindowPlacement placement = request.GetChoice("placement", _placements) ?? current.Placement;
 		if (placement != current.Placement)
 		{
 			// Pixels and percent can't be converted
@@ -449,7 +449,7 @@ internal sealed class IpcService : IDisposable
 		return current with
 		{
 			Placement = placement,
-			Anchor = request.GetChoice("anchor", Anchors) ?? current.Anchor,
+			Anchor = request.GetChoice("anchor", _anchors) ?? current.Anchor,
 			X = request.GetFloat("x", -maxPosition, maxPosition) ?? current.X,
 			Y = request.GetFloat("y", -maxPosition, maxPosition) ?? current.Y,
 			Width = request.GetFloat("width", 1, maxSize) ?? current.Width,
@@ -503,13 +503,13 @@ internal sealed class IpcService : IDisposable
 		overlay.Muted = request.GetBool("muted") ?? overlay.Muted;
 		overlay.CustomCss = request.GetString("css", PageContent.MaxLength) ?? overlay.CustomCss;
 		overlay.CustomJs = request.GetString("js", PageContent.MaxLength) ?? overlay.CustomJs;
-		overlay.BaseVisibility = request.GetChoice("visibility", Visibilities) ?? overlay.BaseVisibility;
+		overlay.BaseVisibility = request.GetChoice("visibility", _visibilities) ?? overlay.BaseVisibility;
 		foreach (IpcRequest rule in request.GetObjects("visibilityRules"))
 		{
 			overlay.VisibilityRules.Add(new VisibilityRule
 			{
-				Trigger = rule.GetChoice("trigger", Triggers) ?? throw IpcException.Missing(rule.GetPath("trigger")),
-				Action = rule.GetChoice("action", Actions) ?? throw IpcException.Missing(rule.GetPath("action")),
+				Trigger = rule.GetChoice("trigger", _triggers) ?? throw IpcException.Missing(rule.GetPath("trigger")),
+				Action = rule.GetChoice("action", _actions) ?? throw IpcException.Missing(rule.GetPath("action")),
 				Enabled = rule.GetBool("enabled") ?? true,
 				Negated = rule.GetBool("negated") ?? false,
 				DelaySeconds = rule.GetInt("delay", 0, 3600) ?? 0

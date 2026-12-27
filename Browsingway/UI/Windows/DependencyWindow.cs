@@ -10,9 +10,9 @@ namespace Browsingway.UI.Windows;
 
 internal sealed class DependencyWindow : Window
 {
-	private const uint ColorProgress = 0xAAD76B39;
-	private const uint ColorError = 0xAA0000FF;
-	private const uint ColorDone = 0xAA355506;
+	private const uint _colorProgress = 0xAAD76B39;
+	private const uint _colorError = 0xAA0000FF;
+	private const uint _colorDone = 0xAA355506;
 
 	private readonly DependencyManager _dependencyManager;
 	private readonly ISharedImmediateTexture? _texIcon;
@@ -126,22 +126,22 @@ internal sealed class DependencyWindow : Window
 			switch (progress.Value)
 			{
 				case DependencyManager.DepExtracting:
-					color = ColorProgress;
+					color = _colorProgress;
 					label = "Extracting";
 					value = 1;
 					break;
 				case DependencyManager.DepComplete:
-					color = ColorDone;
+					color = _colorDone;
 					label = "Complete";
 					value = 1;
 					break;
 				case DependencyManager.DepFailed:
-					color = ColorError;
+					color = _colorError;
 					label = "Error";
 					value = 1;
 					break;
 				default:
-					color = ColorProgress;
+					color = _colorProgress;
 					value = progress.Value / 100;
 					break;
 			}

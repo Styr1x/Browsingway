@@ -10,7 +10,7 @@ public sealed class DependencyManagerTests : IDisposable
 	public void Dispose() => _configDir.Delete(true);
 
 	[Theory]
-	[InlineData(DependencyManager.CefVersion, true)]
+	[InlineData(DependencyManager._cefVersion, true)]
 	[InlineData("1.0", false)]
 	[InlineData(null, false)]
 	public void LooksForDependenciesInTheConfigDirectory(string? installedVersion, bool expectedReady)

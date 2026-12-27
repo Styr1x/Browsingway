@@ -23,7 +23,7 @@ public static class DevPaths
 		get
 		{
 			string versionFile = Path.Combine(InstalledConfigDir, "dependencies", "cef", "VERSION");
-			return File.Exists(versionFile) && File.ReadAllText(versionFile).Contains(DependencyManager.CefVersion);
+			return File.Exists(versionFile) && File.ReadAllText(versionFile).Contains(DependencyManager._cefVersion);
 		}
 	}
 

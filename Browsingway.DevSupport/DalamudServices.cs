@@ -10,9 +10,9 @@ namespace Browsingway.DevSupport;
 /// </summary>
 internal static class DalamudServices
 {
-	private const BindingFlags AnyMember = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+	private const BindingFlags _anyMember = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
-	private static readonly Assembly Dalamud = typeof(WindowSystem).Assembly;
+	private static readonly Assembly _dalamud = typeof(WindowSystem).Assembly;
 	private static bool _isProvided;
 
 	/// <summary>
@@ -29,7 +29,7 @@ internal static class DalamudServices
 
 		// Only asked if it is unloading before fonts are uploaded. A working one needs the game.
 		object framework = RuntimeHelpers.GetUninitializedObject(GetType("Dalamud.Game.Framework"));
-		FieldInfo unloading = framework.GetType().GetField("frameworkDestroy", AnyMember) ?? throw new MissingFieldException("Framework", "frameworkDestroy");
+		FieldInfo unloading = framework.GetType().GetField("frameworkDestroy", _anyMember) ?? throw new MissingFieldException("Framework", "frameworkDestroy");
 		unloading.SetValue(framework, new CancellationTokenSource());
 		Provide(framework);
 
@@ -44,14 +44,14 @@ internal static class DalamudServices
 
 	private static void Provide(object service)
 	{
-		GetType("Dalamud.Service`1").MakeGenericType(service.GetType()).GetMethod("Provide", AnyMember)!.Invoke(null, [service]);
+		GetType("Dalamud.Service`1").MakeGenericType(service.GetType()).GetMethod("Provide", _anyMember)!.Invoke(null, [service]);
 	}
 
 	private static void SetProperty(object target, string name, object value)
 	{
-		PropertyInfo property = target.GetType().GetProperty(name, AnyMember) ?? throw new MissingMemberException(target.GetType().Name, name);
+		PropertyInfo property = target.GetType().GetProperty(name, _anyMember) ?? throw new MissingMemberException(target.GetType().Name, name);
 		property.SetValue(target, value);
 	}
 
-	private static Type GetType(string name) => Dalamud.GetType(name, true)!;
+	private static Type GetType(string name) => _dalamud.GetType(name, true)!;
 }

@@ -10,7 +10,7 @@ namespace Browsingway.Tests;
 /// </summary>
 public sealed class BrowsingwayClientTests : IpcTestBase
 {
-	private const string Echo = "<title>Echo</title><body style='margin: 0; background: white; height: 600px'>text<script>addEventListener('browsingway', e => browsingway.postMessage(e.detail))</script>";
+	private const string _echo = "<title>Echo</title><body style='margin: 0; background: white; height: 600px'>text<script>addEventListener('browsingway', e => browsingway.postMessage(e.detail))</script>";
 
 	private readonly BrowsingwayClient _client;
 
@@ -36,7 +36,7 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 		Run(0.1);
 		Assert.False(_client.IsAvailable);
 		Assert.False(result.IsDrawn);
-		page.Update(new PageOptions { Html = Echo, Window = new PageWindowOptions { Visible = false } });
+		page.Update(new PageOptions { Html = _echo, Window = new PageWindowOptions { Visible = false } });
 
 		Ipc.Start();
 		Run(0.1);
@@ -59,7 +59,7 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 		Ipc.Start();
 		WaitUntil(() => loaded == 2 && result.IsDrawn, "the page is back");
 		Services.Pages.WebPageOptions options = Assert.Single(Pages.Pages).Options;
-		Assert.Equal(Echo, options.Html);
+		Assert.Equal(_echo, options.Html);
 		Assert.True(options.Window is { Locked: true, Visible: false });
 	}
 
@@ -89,7 +89,7 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 		Ipc.Start();
 		Allow();
 		JsonNode? message = null;
-		BrowsingwayPage page = _client.CreatePage(new PageOptions { Html = Echo });
+		BrowsingwayPage page = _client.CreatePage(new PageOptions { Html = _echo });
 		page.MessageReceived += (m, _) => message = m;
 		page.Loaded += (_, _) => page.PostMessage(new { HitPoints = 5, Name = "\u00e4" });
 
@@ -177,7 +177,7 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 	public void DeniedPagesComeBackWhenTheUserChangesTheirMind()
 	{
 		Ipc.Start();
-		BrowsingwayPage page = _client.CreatePage(new PageOptions { Html = Echo });
+		BrowsingwayPage page = _client.CreatePage(new PageOptions { Html = _echo });
 		Run(0.1);
 
 		Permissions.Set(new CallingPlugin(PluginName, "Test Plugin"), false);
