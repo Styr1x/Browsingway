@@ -1,4 +1,6 @@
 using Dalamud.Configuration;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
 
 namespace Browsingway;
 
@@ -196,6 +198,9 @@ internal sealed class InlayConfiguration
 }
 #pragma warning restore
 
+// The names of all enums below are stored in the settings, renaming them breaks existing files. The order doesn't matter.
+
+[JsonConverter(typeof(StringEnumConverter))]
 public enum VisibilityTrigger
 {
 	ActAvailable,
@@ -203,6 +208,7 @@ public enum VisibilityTrigger
 	InPvp
 }
 
+[JsonConverter(typeof(StringEnumConverter))]
 public enum VisibilityAction
 {
 	Hide,
@@ -211,11 +217,13 @@ public enum VisibilityAction
 	Show
 }
 
+[JsonConverter(typeof(StringEnumConverter))]
 public enum RenderingBackend
 {
 	CEF
 }
 
+[JsonConverter(typeof(StringEnumConverter))]
 public enum BaseVisibility
 {
 	Visible,
@@ -223,6 +231,7 @@ public enum BaseVisibility
 	Disabled
 }
 
+[JsonConverter(typeof(StringEnumConverter))]
 public enum ScreenPositionMode
 {
 	System,

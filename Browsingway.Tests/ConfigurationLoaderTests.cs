@@ -88,6 +88,36 @@ public sealed class ConfigurationLoaderTests : IDisposable
 		Assert.True(config.IsUpdateNoticePending);
 	}
 
+	/// <summary>
+	/// Never change these names after the release, existing settings can't be loaded anymore.
+	/// </summary>
+	[Fact]
+	public void EnumsAreStoredWithTheirNames()
+	{
+		Assert.Equal(["CEF"], GetStoredNames<RenderingBackend>());
+		Assert.Equal(["ActAvailable", "InCombat", "InPvp"], GetStoredNames<VisibilityTrigger>());
+		Assert.Equal(["Disable", "Enable", "Hide", "Show"], GetStoredNames<VisibilityAction>());
+		Assert.Equal(["Disabled", "Hidden", "Visible"], GetStoredNames<BaseVisibility>());
+		Assert.Equal(["BottomCenter", "BottomLeft", "BottomRight", "Center", "CenterLeft", "CenterRight", "Fullscreen", "System", "Top", "TopLeft", "TopRight"],
+			GetStoredNames<ScreenPositionMode>());
+	}
+
+	/// <summary>
+	/// Development versions of 2.0 stored numbers.
+	/// </summary>
+	[Fact]
+	public void NumbersCanStillBeLoaded()
+	{
+		Configuration config = Load("""
+			{ "Version": 1, "Overlays": [{ "BaseVisibility": 2, "PositionMode": 10, "VisibilityRules": [{ "Trigger": 1, "Action": 3 }] }] }
+			""");
+
+		OverlayConfiguration overlay = Assert.Single(config.Overlays);
+		VisibilityRule rule = Assert.Single(overlay.VisibilityRules);
+		Assert.Equal((BaseVisibility.Disabled, ScreenPositionMode.BottomRight), (overlay.BaseVisibility, overlay.PositionMode));
+		Assert.Equal((VisibilityTrigger.InCombat, VisibilityAction.Show), (rule.Trigger, rule.Action));
+	}
+
 	private string BackupFile => Path.Combine(_directory.FullName, "Browsingway.1.x.json");
 
 	private Configuration Load(string? json)
@@ -100,5 +130,10 @@ public sealed class ConfigurationLoaderTests : IDisposable
 	private UpdateWindow CreateWindow(Configuration config)
 	{
 		return new UpdateWindow(config, ConfigurationLoader.GetBackup(_dalamud.Services), () => _dalamud.Services.PluginInterface.SavePluginConfig(config), () => { }, _ => { });
+	}
+
+	private static IEnumerable<string> GetStoredNames<T>() where T : struct, Enum
+	{
+		return Enum.GetValues<T>().Select(value => JsonConvert.DeserializeObject<string>(JsonConvert.SerializeObject(value))!).Order(StringComparer.Ordinal);
 	}
 }
