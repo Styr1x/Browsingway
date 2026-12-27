@@ -1,4 +1,5 @@
 using Browsingway.Services;
+using Browsingway.Services.PluginIpc;
 using Browsingway.UI.Windows.SettingsTabs;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Textures;
@@ -45,6 +46,11 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 	/// </summary>
 	public event Action<OverlayConfiguration>? OpenInBrowserRequested;
 
+	/// <summary>
+	/// Raised after the user has saved the settings.
+	/// </summary>
+	public event Action? Saved;
+
 	// Layout constants
 	private static float SidebarWidth => 120f * ImGuiHelpers.GlobalScale;
 
@@ -72,7 +78,8 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 		_version = assembly.GetName().Version?.ToString(3) ?? "1.0.0";
 
 		// Initialize tabs
-		_generalTab = new GeneralSettingsTab(_config, permissions);
+		_generalTab = new GeneralSettingsTab(_config, permissions,
+			internalName => _services.PluginInterface.InstalledPlugins.Any(p => p.InternalName == internalName));
 		_allowedSites = allowedSites;
 		_allowedSites.SiteAdded += _generalTab.OnSiteAllowed;
 		_permissions = permissions;
@@ -267,6 +274,8 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 
 		// Reload all overlays
 		_overlayManager.ReloadAllFromConfig(_config, _getActAvailable());
+
+		Saved?.Invoke();
 	}
 
 	private void RevertChanges()

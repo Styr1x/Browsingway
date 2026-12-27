@@ -6,19 +6,19 @@ using System.Net;
 namespace Browsingway.Renderer;
 
 /// <summary>
-/// Content of a page that a plugin passes directly. Exactly one of them is set.
+/// Own content that a plugin passes directly. Exactly one of them is set.
 /// </summary>
 internal sealed record PluginContent(string? Html, string? Folder);
 
 /// <summary>
-/// Handles requests of pages that belong to other plugins and serves their own content.
+/// Handles requests of web contents that belong to other plugins and serves their own content.
 /// </summary>
 internal class PluginRequestHandler : RequestHandler
 {
 	private readonly ContentHandler _contentHandler;
 	private readonly ContentHandler _noContentHandler = new(() => null);
 
-	/// <param name="getContent">Gets the current content, null if the page only uses websites.</param>
+	/// <param name="getContent">Gets the current content, null if it only shows websites.</param>
 	public PluginRequestHandler(Func<PluginContent?> getContent)
 	{
 		_contentHandler = new ContentHandler(getContent);
@@ -33,10 +33,10 @@ internal class PluginRequestHandler : RequestHandler
 	protected override IResourceRequestHandler? GetResourceRequestHandler(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame, IRequest request,
 		bool isNavigation, bool isDownload, string requestInitiator, ref bool disableDefaultHandling)
 	{
-		if (!request.Url.StartsWith(PageContent.Address, StringComparison.OrdinalIgnoreCase)) return null;
+		if (!request.Url.StartsWith(PluginContentConstants.Address, StringComparison.OrdinalIgnoreCase)) return null;
 
 		// Websites that are opened or embedded by the plugin must not read its files, e.g. as a script
-		bool isOwnRequest = (isNavigation && frame.IsMain) || SiteFilter.IsSameOrigin(requestInitiator, PageContent.Address);
+		bool isOwnRequest = (isNavigation && frame.IsMain) || UrlFilter.IsSameOrigin(requestInitiator, PluginContentConstants.Address);
 		return isOwnRequest ? _contentHandler : _noContentHandler;
 	}
 

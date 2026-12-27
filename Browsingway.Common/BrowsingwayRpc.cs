@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace Browsingway.Common;
 
-public class BrowsingwayRpc(string name) : IpcBase(name)
+public class BrowsingwayRpc(string name) : RpcBase(name)
 {
 	// Events from the renderer
 	public event Action<SetCursorMessage>? SetCursor;
@@ -16,15 +16,15 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 	public event Action<OpenTabMessage>? OpenTab;
 	public event Action<FaviconMessage>? Favicon;
 	public event Action<NavigationBlockedMessage>? NavigationBlocked;
-	public event Action<PageEventMessage>? PageEvent;
+	public event Action<WebContentEventMessage>? WebContentEvent;
 
-	// Declarative state sync - sends all overlay states to renderer
+	// Declarative state sync - sends the states of all web contents to renderer
 	// allowedSites: the only sites browser tabs may open, null for no restriction
-	public async Task SyncOverlays(IReadOnlyList<OverlayState> overlays, IReadOnlyList<string>? allowedSites = null)
+	public async Task SyncWebContents(IReadOnlyList<WebContentState> webContents, IReadOnlyList<string>? allowedSites = null)
 	{
 		await SendCall(new RpcCall()
 		{
-			SyncOverlays = new SyncOverlaysMessage() { Overlays = overlays.ToList(), RestrictSites = allowedSites != null, AllowedSites = allowedSites?.ToList() }
+			SyncWebContents = new SyncWebContentsMessage() { WebContents = webContents.ToList(), RestrictSites = allowedSites != null, AllowedSites = allowedSites?.ToList() }
 		});
 	}
 
@@ -49,9 +49,9 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 		await SendCall(new RpcCall() { KeyEvent = new KeyEventMessage() { Guid = id.ToByteArray(), Msg = msg, WParam = wParam, LParam = lParam } });
 	}
 
-	public async Task SetPageContent(Guid id, string? html, string? folder)
+	public async Task SetPluginContent(Guid id, string? html, string? folder)
 	{
-		await SendCall(new RpcCall() { PageContent = new PageContentMessage() { Guid = id.ToByteArray(), Html = html, Folder = folder } });
+		await SendCall(new RpcCall() { PluginContent = new PluginContentMessage() { Guid = id.ToByteArray(), Html = html, Folder = folder } });
 	}
 
 	public async Task ExecuteJs(Guid id, string js)
@@ -104,8 +104,8 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 			case { NavigationBlocked: not null }:
 				NavigationBlocked?.Invoke(call.NavigationBlocked);
 				break;
-			case { PageEvent: not null }:
-				PageEvent?.Invoke(call.PageEvent);
+			case { WebContentEvent: not null }:
+				WebContentEvent?.Invoke(call.WebContentEvent);
 				break;
 		}
 	}

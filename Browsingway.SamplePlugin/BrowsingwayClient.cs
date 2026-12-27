@@ -20,12 +20,12 @@ namespace BrowsingwayApi;
 /// Everything is described in https://github.com/Styr1x/Browsingway/blob/main/IPC_API.md
 /// <code>
 /// client = new BrowsingwayClient(pluginInterface, framework, log);
-/// page = client.CreatePage(new PageOptions { Url = "https://dalamud.dev" });
+/// content = client.CreateWebContent(new WebContentOptions { Url = "https://dalamud.dev" });
 ///
 /// // Every frame, inside of your ImGui window
-/// page.Draw(ImGui.GetContentRegionAvail());
+/// content.Draw(ImGui.GetContentRegionAvail());
 /// </code>
-/// Pages can be created at any time. They appear as soon as Browsingway is loaded and the user has allowed it.
+/// Web contents can be created at any time. They appear as soon as Browsingway is loaded and the user has allowed it.
 /// </summary>
 public sealed class BrowsingwayClient : IDisposable
 {
@@ -42,7 +42,7 @@ public sealed class BrowsingwayClient : IDisposable
 	private readonly ICallGateSubscriber<string, object> _disposing;
 	private readonly ICallGateSubscriber<string, object> _permission;
 	private readonly Dictionary<string, ICallGateSubscriber<string, string>> _functions = [];
-	private readonly List<BrowsingwayPage> _pages = [];
+	private readonly List<WebContent> _webContents = [];
 	private readonly HashSet<string> _loggedErrors = [];
 	private string[] _features = [];
 	private bool _isDisposed;
@@ -70,24 +70,24 @@ public sealed class BrowsingwayClient : IDisposable
 	/// <summary><see cref="IsAvailable"/> or <see cref="Permission"/> has changed.</summary>
 	public event Action? StateChanged;
 
-	/// <summary>Checks if the loaded version of Browsingway supports something, e.g. "page.html".</summary>
+	/// <summary>Checks if the loaded version of Browsingway supports something, e.g. "webContent.html".</summary>
 	public bool Supports(string feature) => _features.Contains(feature);
 
-	/// <summary>Asks the user, if they haven't decided yet. Otherwise this happens with the first page.</summary>
+	/// <summary>Asks the user, if they haven't decided yet. Otherwise this happens with the first web content.</summary>
 	public void RequestPermission() => _framework.RunOnFrameworkThread(() => { Call("RequestPermission", []); });
 
-	/// <summary>Creates a page. It stays valid if Browsingway is loaded later or gets updated, but then starts from the beginning.</summary>
-	public BrowsingwayPage CreatePage(PageOptions options)
+	/// <summary>Creates a web content, it can show any website or your own files. It stays valid if Browsingway is loaded later or gets updated, but then starts from the beginning.</summary>
+	public WebContent CreateWebContent(WebContentOptions options)
 	{
-		BrowsingwayPage page = new(this, ToJson(options));
+		WebContent webContent = new(this, ToJson(options));
 		_framework.RunOnFrameworkThread(() =>
 		{
-			if (_isDisposed || page.IsDisposed) return;
+			if (_isDisposed || webContent.IsDisposed) return;
 
-			_pages.Add(page);
-			page.Create();
+			_webContents.Add(webContent);
+			webContent.Create();
 		});
-		return page;
+		return webContent;
 	}
 
 	/// <summary>Opens the settings of Browsingway with a new overlay. The user decides whether to save it.</summary>
@@ -102,17 +102,17 @@ public sealed class BrowsingwayClient : IDisposable
 		_disposing.Unsubscribe(OnDisposing);
 		_permission.Unsubscribe(OnPermission);
 
-		// Browsingway removes the pages of unloaded plugins on its own
-		foreach (BrowsingwayPage page in _pages.ToArray()) page.Forget();
+		// Browsingway removes the web contents of unloaded plugins on its own
+		foreach (WebContent webContent in _webContents.ToArray()) webContent.Forget();
 	}
 
 	internal static JsonObject ToJson(object value) => (JsonObject)JsonSerializer.SerializeToNode(value, value.GetType(), _jsonOptions)!;
 
-	internal ICallGateSubscriber<string, object> GetEvents(string page) => _pluginInterface.GetIpcSubscriber<string, object>($"Browsingway.Page.Event.{page}");
+	internal ICallGateSubscriber<string, object> GetEvents(string webContent) => _pluginInterface.GetIpcSubscriber<string, object>($"Browsingway.WebContent.Event.{webContent}");
 
 	internal void RunOnFrameworkThread(Action action) => _framework.RunOnFrameworkThread(action);
 
-	internal void Remove(BrowsingwayPage page) => _pages.Remove(page);
+	internal void Remove(WebContent webContent) => _webContents.Remove(webContent);
 
 	/// <summary>
 	/// Calls a function and returns the answer, or null if it failed. Errors are only logged once, many functions are called in every frame.
@@ -160,7 +160,7 @@ public sealed class BrowsingwayClient : IDisposable
 		IsAvailable = true;
 		_features = info["features"]!.AsArray().Select(f => (string)f!).ToArray();
 		Permission = ParsePermission(info);
-		foreach (BrowsingwayPage page in _pages.ToArray()) page.Create();
+		foreach (WebContent webContent in _webContents.ToArray()) webContent.Create();
 		StateChanged?.Invoke();
 	}
 
@@ -170,18 +170,18 @@ public sealed class BrowsingwayClient : IDisposable
 	private void OnDisposing(string _) => _framework.RunOnFrameworkThread(() =>
 	{
 		IsAvailable = false;
-		foreach (BrowsingwayPage page in _pages.ToArray()) page.Forget();
+		foreach (WebContent webContent in _webContents.ToArray()) webContent.Forget();
 		StateChanged?.Invoke();
 	});
 
 	private void OnPermission(string json)
 	{
 		Permission = ParsePermission((JsonObject)JsonNode.Parse(json)!);
-		foreach (BrowsingwayPage page in _pages.ToArray())
+		foreach (WebContent webContent in _webContents.ToArray())
 		{
 			// Browsingway has removed them if the answer is no
-			if (Permission == BrowsingwayPermission.Denied) page.Forget();
-			else page.Create();
+			if (Permission == BrowsingwayPermission.Denied) webContent.Forget();
+			else webContent.Create();
 		}
 
 		StateChanged?.Invoke();
@@ -199,16 +199,16 @@ public enum BrowsingwayPermission
 }
 
 /// <summary>
-/// A web page that belongs to your plugin.
+/// Web content that belongs to your plugin. It stays the same when it loads another page.
 /// </summary>
-public sealed class BrowsingwayPage : IDisposable
+public sealed class WebContent : IDisposable
 {
 	private readonly BrowsingwayClient _client;
 	private readonly JsonObject _options;
 	private ICallGateSubscriber<string, object>? _events;
 	private string? _id;
 
-	internal BrowsingwayPage(BrowsingwayClient client, JsonObject options)
+	internal WebContent(BrowsingwayClient client, JsonObject options)
 	{
 		_client = client;
 		_options = options;
@@ -240,50 +240,50 @@ public sealed class BrowsingwayPage : IDisposable
 
 	internal bool IsDisposed { get; private set; }
 
-	/// <summary>Changes the page, properties that are not set stay as they are.</summary>
-	public void Update(PageOptions changes)
+	/// <summary>Changes the options, properties that are not set stay as they are.</summary>
+	public void Update(WebContentOptions changes)
 	{
 		JsonObject json = BrowsingwayClient.ToJson(changes);
 		_client.RunOnFrameworkThread(() =>
 		{
 			Remember(json);
-			Call("Page.Update", json);
+			Call("WebContent.Update", json);
 		});
 	}
 
-	/// <summary>Removes the window of Browsingway, the page itself stays.</summary>
+	/// <summary>Removes the window of Browsingway, the web content itself stays.</summary>
 	public void RemoveWindow() => _client.RunOnFrameworkThread(() =>
 	{
 		_options.Remove("window");
-		Call("Page.Update", new JsonObject { ["window"] = null });
+		Call("WebContent.Update", new JsonObject { ["window"] = null });
 	});
 
 	/// <summary>
-	/// Draws the page at the cursor of the current ImGui window and forwards mouse and keyboard to it. Has to be called in every frame.
+	/// Draws it at the cursor of the current ImGui window and forwards mouse and keyboard. Has to be called in every frame.
 	/// </summary>
-	/// <param name="size">Size in pixels, the page is resized to it.</param>
+	/// <param name="size">Size in pixels, it is resized to that.</param>
 	/// <param name="opacity">0 to 100.</param>
 	/// <param name="input">Whether mouse and keyboard are forwarded.</param>
-	public PageDrawResult Draw(Vector2 size, float opacity = 100, bool input = true)
+	public WebContentDrawResult Draw(Vector2 size, float opacity = 100, bool input = true)
 	{
-		JsonObject? answer = Call("Page.Draw", new JsonObject { ["width"] = size.X, ["height"] = size.Y, ["opacity"] = opacity, ["input"] = input });
+		JsonObject? answer = Call("WebContent.Draw", new JsonObject { ["width"] = size.X, ["height"] = size.Y, ["opacity"] = opacity, ["input"] = input });
 		if (answer == null)
 		{
-			// Same layout as with a page
+			// Same layout as with a picture
 			ImGui.Dummy(Vector2.Max(size, Vector2.One));
 			return default;
 		}
 
-		return new PageDrawResult((bool)answer["drawn"]!, (bool)answer["hovered"]!, (bool)answer["focused"]!);
+		return new WebContentDrawResult((bool)answer["drawn"]!, (bool)answer["hovered"]!, (bool)answer["focused"]!);
 	}
 
 	/// <summary>
 	/// Gets the current picture to draw it on your own, or null if there is none yet. Only valid for the current frame, never store it.
 	/// </summary>
-	public PageTexture? GetTexture()
+	public WebContentTexture? GetTexture()
 	{
-		return Call("Page.GetTexture", []) is { } answer && (ulong)answer["texture"]! is var handle and not 0
-			? new PageTexture(new ImTextureID(handle), new Vector2((int)answer["width"]!, (int)answer["height"]!))
+		return Call("WebContent.GetTexture", []) is { } answer && (ulong)answer["texture"]! is var handle and not 0
+			? new WebContentTexture(new ImTextureID(handle), new Vector2((int)answer["width"]!, (int)answer["height"]!))
 			: null;
 	}
 
@@ -306,11 +306,11 @@ public sealed class BrowsingwayPage : IDisposable
 	public void GoForward() => RunAction("forward", []);
 	public void OpenDevTools() => RunAction("openDevTools", []);
 
-	// Input for pages you draw on your own, positions are in pixels of the texture
+	// Input if you draw it on your own, positions are in pixels of the texture
 	public void MouseMove(Vector2 position) => SendInput("mouseMove", position, []);
-	public void MouseDown(Vector2 position, PageMouseButton button = PageMouseButton.Left, bool isDoubleClick = false) =>
+	public void MouseDown(Vector2 position, WebContentMouseButton button = WebContentMouseButton.Left, bool isDoubleClick = false) =>
 		SendInput("mouseDown", position, new JsonObject { ["button"] = GetName(button), ["clicks"] = isDoubleClick ? 2 : 1 });
-	public void MouseUp(Vector2 position, PageMouseButton button = PageMouseButton.Left) => SendInput("mouseUp", position, new JsonObject { ["button"] = GetName(button) });
+	public void MouseUp(Vector2 position, WebContentMouseButton button = WebContentMouseButton.Left) => SendInput("mouseUp", position, new JsonObject { ["button"] = GetName(button) });
 	public void MouseWheel(Vector2 position, Vector2 delta) => SendInput("mouseWheel", position, new JsonObject { ["deltaX"] = delta.X, ["deltaY"] = delta.Y });
 	public void MouseLeave() => SendInput("mouseLeave", null, []);
 
@@ -325,22 +325,22 @@ public sealed class BrowsingwayPage : IDisposable
 		if (IsDisposed) return;
 		IsDisposed = true;
 
-		Call("Page.Remove", []);
+		Call("WebContent.Remove", []);
 		Forget();
 		_client.Remove(this);
 	});
 
 	internal void Create()
 	{
-		if (_id != null || _client.Call("Page.Create", (JsonObject)_options.DeepClone()) is not { } answer) return;
+		if (_id != null || _client.Call("WebContent.Create", (JsonObject)_options.DeepClone()) is not { } answer) return;
 
-		_id = (string)answer["page"]!;
+		_id = (string)answer["webContent"]!;
 		_events = _client.GetEvents(_id);
 		_events.Subscribe(OnEvent);
 	}
 
 	/// <summary>
-	/// The page doesn't exist in Browsingway anymore.
+	/// It doesn't exist in Browsingway anymore.
 	/// </summary>
 	internal void Forget()
 	{
@@ -350,7 +350,7 @@ public sealed class BrowsingwayPage : IDisposable
 	}
 
 	/// <summary>
-	/// Merges changes into the options, they are needed if the page has to be created again.
+	/// Merges changes into the options, they are needed if it has to be created again.
 	/// </summary>
 	private void Remember(JsonObject changes)
 	{
@@ -384,14 +384,14 @@ public sealed class BrowsingwayPage : IDisposable
 	{
 		if (_id == null) return null;
 
-		request["page"] = _id;
+		request["webContent"] = _id;
 		return _client.Call(function, request);
 	}
 
 	private void RunAction(string action, JsonObject request)
 	{
 		request["action"] = action;
-		_client.RunOnFrameworkThread(() => Call("Page.Action", request));
+		_client.RunOnFrameworkThread(() => Call("WebContent.Action", request));
 	}
 
 	private void SendInput(string type, Vector2? position, JsonObject request)
@@ -403,7 +403,7 @@ public sealed class BrowsingwayPage : IDisposable
 			request["y"] = position.Value.Y;
 		}
 
-		_client.RunOnFrameworkThread(() => Call("Page.Input", request));
+		_client.RunOnFrameworkThread(() => Call("WebContent.Input", request));
 	}
 
 	private void OnEvent(string json)
@@ -439,16 +439,16 @@ public sealed class BrowsingwayPage : IDisposable
 		}
 	}
 
-	private static string GetName(PageMouseButton button) => button.ToString().ToLowerInvariant();
+	private static string GetName(WebContentMouseButton button) => button.ToString().ToLowerInvariant();
 }
 
-/// <summary>Result of <see cref="BrowsingwayPage.Draw"/>. <see cref="IsDrawn"/> is false while there is no picture yet.</summary>
-public readonly record struct PageDrawResult(bool IsDrawn, bool IsHovered, bool IsFocused);
+/// <summary>Result of <see cref="WebContent.Draw"/>. <see cref="IsDrawn"/> is false while there is no picture yet.</summary>
+public readonly record struct WebContentDrawResult(bool IsDrawn, bool IsHovered, bool IsFocused);
 
-/// <summary>Picture of a page, only valid for the current frame.</summary>
-public readonly record struct PageTexture(ImTextureID Handle, Vector2 Size);
+/// <summary>Current picture, only valid for the current frame.</summary>
+public readonly record struct WebContentTexture(ImTextureID Handle, Vector2 Size);
 
-public enum PageMouseButton
+public enum WebContentMouseButton
 {
 	Left,
 	Right,
@@ -458,17 +458,17 @@ public enum PageMouseButton
 /// <summary>
 /// Exactly one of <see cref="Url"/>, <see cref="Html"/> and <see cref="Folder"/> is needed, everything else is optional.
 /// </summary>
-public sealed class PageOptions
+public sealed class WebContentOptions
 {
 	public string? Url { get; set; }
 
-	/// <summary>The content itself, up to 1 MB.</summary>
+	/// <summary>The content itself, up to 10 MB.</summary>
 	public string? Html { get; set; }
 
 	/// <summary>Directory with your own files, starts with its index.html.</summary>
 	public string? Folder { get; set; }
 
-	/// <summary>Shown to the user. The position of windows is only remembered for pages with a name.</summary>
+	/// <summary>Shown to the user. The position of windows is only remembered with a name.</summary>
 	public string? Name { get; set; }
 
 	public int? Width { get; set; }
@@ -494,16 +494,16 @@ public sealed class PageOptions
 	/// <summary>Executed after every page was loaded.</summary>
 	public string? Js { get; set; }
 
-	/// <summary>Shows the page in a window managed by Browsingway.</summary>
-	public PageWindowOptions? Window { get; set; }
+	/// <summary>Shows it in a window managed by Browsingway.</summary>
+	public WebContentWindowOptions? Window { get; set; }
 }
 
-public sealed class PageWindowOptions
+public sealed class WebContentWindowOptions
 {
-	public PageWindowPlacement? Placement { get; set; }
+	public WebContentWindowPlacement? Placement { get; set; }
 
-	/// <summary>Only for <see cref="PageWindowPlacement.Anchored"/>.</summary>
-	public PageWindowAnchor? Anchor { get; set; }
+	/// <summary>Only for <see cref="WebContentWindowPlacement.Anchored"/>.</summary>
+	public WebContentWindowAnchor? Anchor { get; set; }
 
 	/// <summary>Free: first position in pixels. Anchored: distance from the anchor in percent of the screen.</summary>
 	public float? X { get; set; }
@@ -532,14 +532,14 @@ public sealed class PageWindowOptions
 	public bool? TypeThrough { get; set; }
 }
 
-public enum PageWindowPlacement
+public enum WebContentWindowPlacement
 {
 	Free,
 	Anchored,
 	Fullscreen
 }
 
-public enum PageWindowAnchor
+public enum WebContentWindowAnchor
 {
 	TopLeft,
 	Top,
@@ -561,7 +561,7 @@ public sealed class OverlaySuggestion
 	public bool? Muted { get; set; }
 	public string? Css { get; set; }
 	public string? Js { get; set; }
-	public PageWindowOptions? Window { get; set; }
+	public WebContentWindowOptions? Window { get; set; }
 	public OverlayVisibility? Visibility { get; set; }
 
 	/// <summary>Evaluated in order, later rules win.</summary>

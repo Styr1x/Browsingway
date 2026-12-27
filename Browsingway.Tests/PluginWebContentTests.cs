@@ -2,7 +2,7 @@ using Browsingway.Common;
 using Browsingway.Common.Ipc;
 using Browsingway.Dev.Support;
 using Browsingway.Interop;
-using Browsingway.Services.Pages;
+using Browsingway.Services.PluginIpc;
 using Browsingway.UI;
 using Dalamud.Bindings.ImGui;
 using System.Numerics;
@@ -13,30 +13,30 @@ namespace Browsingway.Tests;
 /// <summary>
 /// Pages of other plugins, without the IPC layer.
 /// </summary>
-public sealed class WebPageTests : UiTest
+public sealed class PluginWebContentTests : UiTest
 {
 	private const string _white = "<body style='margin: 0; background: white'>text";
 
-	private readonly WebPageManager _pages;
+	private readonly PluginWebContentManager _webContents;
 	private readonly List<JsonObject> _events = [];
 	private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("BrowsingwayTests");
-	private WebPage? _drawnPage;
+	private PluginWebContent? _drawnContent;
 	private Vector2 _pagePos;
 	private Vector2 _windowPos;
 	private Vector2 _size = new(400, 300);
-	private PageDrawResult _result;
+	private WebContentDrawResult _result;
 	private float _scroll;
 
-	public WebPageTests(RendererFixture fixture) : base(fixture)
+	public PluginWebContentTests(RendererFixture fixture) : base(fixture)
 	{
-		_pages = new WebPageManager(Dalamud.Services, fixture.RenderProcess, Overlays, WindowSystem, DevPaths.PluginDir, _ => true);
+		_webContents = new PluginWebContentManager(Dalamud.Services, fixture.RenderProcess, Overlays, WindowSystem, DevPaths.PluginDir, _ => true);
 	}
 
 	protected override Vector2 ContentPos => _pagePos;
 
 	protected override void DisposeWindow()
 	{
-		_pages.Dispose();
+		_webContents.Dispose();
 		_directory.Delete(true);
 	}
 
@@ -45,10 +45,10 @@ public sealed class WebPageTests : UiTest
 	[RendererFact]
 	public void HtmlIsShown()
 	{
-		WebPage page = Show(new WebPageOptions { Html = "<title>Hello</title><body style='margin: 0; background: rgb(255, 0, 0)'>" });
+		PluginWebContent webContent = Show(new PluginWebContentOptions { Html = "<title>Hello</title><body style='margin: 0; background: rgb(255, 0, 0)'>" });
 
-		WaitUntilPainted(page, 0xFFFF0000);
-		Assert.Equal(PageContent.Address, Event("loaded")["url"]!.ToString());
+		WaitUntilPainted(webContent, 0xFFFF0000);
+		Assert.Equal(PluginContentConstants.Address, Event("loaded")["url"]!.ToString());
 		Assert.Equal(200, (int)Event("loaded")["status"]!);
 		Assert.Equal("Hello", Event("title")["title"]!.ToString());
 	}
@@ -56,12 +56,12 @@ public sealed class WebPageTests : UiTest
 	[RendererFact]
 	public void HtmlCanBeReplaced()
 	{
-		WebPage page = Show(new WebPageOptions { Html = "<body style='background: rgb(255, 0, 0)'>" });
-		WaitUntilPainted(page, 0xFFFF0000);
+		PluginWebContent webContent = Show(new PluginWebContentOptions { Html = "<body style='background: rgb(255, 0, 0)'>" });
+		WaitUntilPainted(webContent, 0xFFFF0000);
 
-		page.Update(page.Options with { Html = "<body style='background: rgb(0, 255, 0)'>" });
+		webContent.Update(webContent.Options with { Html = "<body style='background: rgb(0, 255, 0)'>" });
 
-		WaitUntilPainted(page, 0xFF00FF00);
+		WaitUntilPainted(webContent, 0xFF00FF00);
 	}
 
 	[RendererFact]
@@ -73,9 +73,9 @@ public sealed class WebPageTests : UiTest
 		File.WriteAllText(Path.Combine(folder, "sub", "my style.css"), "body { background: rgb(0, 0, 255) }");
 		File.WriteAllText(Path.Combine(folder, "app.js"), "browsingway.postMessage('script works')");
 
-		WebPage page = Show(new WebPageOptions { Folder = folder });
+		PluginWebContent webContent = Show(new PluginWebContentOptions { Folder = folder });
 
-		WaitUntilPainted(page, 0xFF0000FF);
+		WaitUntilPainted(webContent, 0xFF0000FF);
 		Assert.Equal("script works", Event("message")["message"]!.ToString());
 	}
 
@@ -95,9 +95,9 @@ public sealed class WebPageTests : UiTest
 			""");
 
 		// Embedded by the plugin, and opened directly
-		WebPage page = Show(new WebPageOptions { Folder = folder });
+		PluginWebContent webContent = Show(new PluginWebContentOptions { Folder = folder });
 		WaitUntil(() => Server.Hits("/loaded") == 1, "the embedded website is loaded");
-		page.ExecuteJs($"location = '{Server.Url("/website")}'");
+		webContent.ExecuteJs($"location = '{Server.Url("/website")}'");
 		WaitUntil(() => Server.Hits("/loaded") == 2, "the website is open");
 
 		Assert.Equal((2, 0, 0), (Server.Hits("/secret-undefined"), Server.Hits("/secret-true"), Server.Hits("/framed")));
@@ -118,7 +118,7 @@ public sealed class WebPageTests : UiTest
 			</script>
 			""");
 
-		Show(new WebPageOptions { Folder = folder });
+		Show(new PluginWebContentOptions { Folder = folder });
 
 		Assert.Equal("[404,404,404,404,404,404,404]", Event("message")["message"]!.ToJsonString());
 	}
@@ -129,7 +129,7 @@ public sealed class WebPageTests : UiTest
 		string file = Path.Combine(_directory.FullName, "secret.html");
 		File.WriteAllText(file, "secret");
 
-		Show(new WebPageOptions { Url = new Uri(file).AbsoluteUri });
+		Show(new PluginWebContentOptions { Url = new Uri(file).AbsoluteUri });
 		Run(1);
 
 		Assert.DoesNotContain(_events, e => e["event"]!.ToString() == "loaded" && e["url"]!.ToString().StartsWith("file"));
@@ -138,24 +138,24 @@ public sealed class WebPageTests : UiTest
 	[RendererFact]
 	public void BackgroundIsTransparentUnlessTurnedOff()
 	{
-		WebPage page = Show(new WebPageOptions { Html = "<body>" });
-		WaitUntilPainted(page, 0x00000000);
+		PluginWebContent webContent = Show(new PluginWebContentOptions { Html = "<body>" });
+		WaitUntilPainted(webContent, 0x00000000);
 
-		page.Update(page.Options with { Transparent = false });
+		webContent.Update(webContent.Options with { Transparent = false });
 
-		WaitUntilPainted(page, 0xFFFFFFFF);
+		WaitUntilPainted(webContent, 0xFFFFFFFF);
 	}
 
 	[RendererFact]
 	public void CssWithSpecialCharactersIsApplied()
 	{
-		WebPage page = Show(new WebPageOptions
+		PluginWebContent webContent = Show(new PluginWebContentOptions
 		{
 			Html = "<body style='margin: 0'><div id='a'></div>",
 			Css = "#a::before { content: '` ${1} \\\\ </style>'; } body { background: rgb(255, 0, 255); }"
 		});
 
-		WaitUntilPainted(page, 0xFFFF00FF);
+		WaitUntilPainted(webContent, 0xFFFF00FF);
 	}
 
 	#endregion
@@ -165,25 +165,25 @@ public sealed class WebPageTests : UiTest
 	[RendererFact]
 	public void MessagesWorkInBothDirections()
 	{
-		WebPage page = Show(new WebPageOptions { Html = "<script>addEventListener('browsingway', e => browsingway.postMessage({ answer: e.detail, list: [1, 2.5, null, true] }))</script>" });
+		PluginWebContent webContent = Show(new PluginWebContentOptions { Html = "<script>addEventListener('browsingway', e => browsingway.postMessage({ answer: e.detail, list: [1, 2.5, null, true] }))</script>" });
 		Event("loaded");
 
-		page.PostMessage(JsonNode.Parse("""{ "text": "\"quotes\" </script> \u2028 \ud83d\ude00", "nested": { "a": [] } }"""));
+		webContent.PostMessage(JsonNode.Parse("""{ "text": "\"quotes\" </script> \u2028 \ud83d\ude00", "nested": { "a": [] } }"""));
 
 		JsonNode message = Event("message")["message"]!;
 		Assert.Equal("\"quotes\" </script> \u2028 \ud83d\ude00", message["answer"]!["text"]!.ToString());
 		Assert.Equal("[]", message["answer"]!["nested"]!["a"]!.ToJsonString());
 		Assert.Equal("[1,2.5,null,true]", message["list"]!.ToJsonString());
-		Assert.Equal(PageContent.Address, Event("message")["url"]!.ToString());
+		Assert.Equal(PluginContentConstants.Address, Event("message")["url"]!.ToString());
 	}
 
 	[RendererFact]
 	public void MessagesKeepTheirOrder()
 	{
-		WebPage page = Show(new WebPageOptions { Html = "<script>addEventListener('browsingway', e => browsingway.postMessage(e.detail))</script>" });
+		PluginWebContent webContent = Show(new PluginWebContentOptions { Html = "<script>addEventListener('browsingway', e => browsingway.postMessage(e.detail))</script>" });
 		Event("loaded");
 
-		for (int i = 0; i < 500; i++) page.PostMessage(i);
+		for (int i = 0; i < 500; i++) webContent.PostMessage(i);
 
 		WaitUntil(() => Messages().Count == 500, "all messages are back");
 		Assert.Equal(Enumerable.Range(0, 500).Select(i => $"{i}"), Messages());
@@ -195,9 +195,9 @@ public sealed class WebPageTests : UiTest
 		Server.Page("/frame", "<script>try { browsingway.postMessage('from frame') } catch {} fetch('/frame-done')</script>");
 		Server.Page("/main", "<iframe src='/frame'></iframe>");
 
-		WebPage page = Show(new WebPageOptions { Url = Server.Url("/main") });
+		PluginWebContent webContent = Show(new PluginWebContentOptions { Url = Server.Url("/main") });
 		WaitUntil(() => Server.Hits("/frame-done") > 0, "the frame has sent its message");
-		page.ExecuteJs("browsingway.postMessage('from page')");
+		webContent.ExecuteJs("browsingway.postMessage('from page')");
 
 		Assert.Equal("from page", Event("message")["message"]!.ToString());
 		Assert.Single(_events, e => e["event"]!.ToString() == "message");
@@ -207,7 +207,7 @@ public sealed class WebPageTests : UiTest
 	public void NavigationIsReported()
 	{
 		Server.Page("/links", "<title>links</title><a href='/target' target='_blank' style='display: block; height: 300px'>link</a>");
-		WebPage page = Show(new WebPageOptions { Url = Server.Url("/links") });
+		PluginWebContent webContent = Show(new PluginWebContentOptions { Url = Server.Url("/links") });
 		Event("loaded");
 		Run(0.5);
 
@@ -216,15 +216,15 @@ public sealed class WebPageTests : UiTest
 		Assert.Equal(Server.Url("/target"), Event("openWindow")["url"]!.ToString());
 		Assert.Equal(0, Server.Hits("/target"));
 
-		page.Update(page.Options with { Url = "http://does-not-exist.invalid/" });
+		webContent.Update(webContent.Options with { Url = "http://does-not-exist.invalid/" });
 		Assert.Contains("ERR_", Event("loadFailed")["reason"]!.ToString());
 	}
 
 	[RendererFact]
 	public void RestartedRendererGetsThePageBack()
 	{
-		WebPage page = Show(new WebPageOptions { Html = "<body style='background: rgb(255, 0, 0)'><script>browsingway.postMessage('started')</script>" });
-		WaitUntilPainted(page, 0xFFFF0000);
+		PluginWebContent webContent = Show(new PluginWebContentOptions { Html = "<body style='background: rgb(255, 0, 0)'><script>browsingway.postMessage('started')</script>" });
+		WaitUntilPainted(webContent, 0xFFFF0000);
 		Event("message");
 		_events.Clear();
 
@@ -232,7 +232,7 @@ public sealed class WebPageTests : UiTest
 
 		Event("restarted", 20);
 		Assert.Equal("started", Event("message", 20)["message"]!.ToString());
-		WaitUntilPainted(page, 0xFFFF0000);
+		WaitUntilPainted(webContent, 0xFFFF0000);
 	}
 
 	#endregion
@@ -249,10 +249,10 @@ public sealed class WebPageTests : UiTest
 		string Open(string owner)
 		{
 			_events.Clear();
-			WebPage page = Show(new WebPageOptions { Url = Server.Url("/storage") }, owner);
+			PluginWebContent webContent = Show(new PluginWebContentOptions { Url = Server.Url("/storage") }, owner);
 			string result = Event("message")["message"]!.ToString();
 			Run(0.2);
-			_pages.Remove(page);
+			_webContents.Remove(webContent);
 			Run(0.4);
 			return result;
 		}
@@ -265,14 +265,14 @@ public sealed class WebPageTests : UiTest
 	[RendererFact]
 	public void AllPagesOfAPluginCanBeRemoved()
 	{
-		Show(new WebPageOptions { Html = _white }, "A");
-		WebPage other = Show(new WebPageOptions { Html = _white }, "B");
-		Show(new WebPageOptions { Html = _white }, "A");
-		_drawnPage = null;
+		Show(new PluginWebContentOptions { Html = _white }, "A");
+		PluginWebContent other = Show(new PluginWebContentOptions { Html = _white }, "B");
+		Show(new PluginWebContentOptions { Html = _white }, "A");
+		_drawnContent = null;
 
-		_pages.RemoveAll("A");
+		_webContents.RemoveAll("A");
 
-		Assert.Same(other, Assert.Single(_pages.Pages));
+		Assert.Same(other, Assert.Single(_webContents.All));
 	}
 
 	#endregion
@@ -282,7 +282,7 @@ public sealed class WebPageTests : UiTest
 	[RendererFact]
 	public void DrawnPagesGetInput()
 	{
-		WebPage page = Show(new WebPageOptions
+		PluginWebContent webContent = Show(new PluginWebContentOptions
 		{
 			Html =
 				"""
@@ -292,7 +292,7 @@ public sealed class WebPageTests : UiTest
 				</script>
 				"""
 		});
-		WaitUntilPainted(page, 0xFFFFFFFF);
+		WaitUntilPainted(webContent, 0xFFFFFFFF);
 		Run(0.5);
 		Vector2 windowPos = _windowPos;
 
@@ -301,7 +301,7 @@ public sealed class WebPageTests : UiTest
 		Click();
 		WaitUntil(() => Messages().Any(m => m.StartsWith("mouseup")), "the click has arrived");
 		Assert.True(_result.HasFocus);
-		Assert.True(_pages.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
+		Assert.True(_webContents.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
 		WaitUntil(() => Messages().Any(m => m.StartsWith("keydown")), "the key has arrived");
 
 		// The wheel scrolls the page, not the window
@@ -318,19 +318,19 @@ public sealed class WebPageTests : UiTest
 		Assert.Equal(windowPos, _windowPos);
 
 		// The game gets the keyboard back when the page is not drawn anymore
-		_drawnPage = null;
+		_drawnContent = null;
 		Run(0.1);
-		Assert.False(_pages.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
+		Assert.False(_webContents.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
 	}
 
 	[RendererFact]
 	public void RestingMouseSendsNothing()
 	{
-		WebPage page = Show(new WebPageOptions
+		PluginWebContent webContent = Show(new PluginWebContentOptions
 		{
 			Html = "<body style='margin: 0; background: white; height: 300px'>text<script>addEventListener('mousemove', e => browsingway.postMessage(e.clientX))</script>"
 		});
-		WaitUntilPainted(page, 0xFFFFFFFF);
+		WaitUntilPainted(webContent, 0xFFFFFFFF);
 		Run(0.5);
 		MoveMouse(100, 100);
 		WaitUntil(() => Messages().Count > 0, "the page knows the mouse");
@@ -345,52 +345,52 @@ public sealed class WebPageTests : UiTest
 	[RendererFact]
 	public void ThePageHasTheSizeItIsDrawnWith()
 	{
-		WebPage page = Show(new WebPageOptions { Html = _white });
-		WaitUntilPainted(page, 0xFFFFFFFF);
+		PluginWebContent webContent = Show(new PluginWebContentOptions { Html = _white });
+		WaitUntilPainted(webContent, 0xFFFFFFFF);
 
 		_size = new Vector2(500, 200);
 
-		WaitUntil(() => page.GetTexture()!.Size == _size, "the page has the new size");
+		WaitUntil(() => webContent.GetTexture()!.Size == _size, "the page has the new size");
 	}
 
 	[RendererFact]
 	public void PagesCanBeUsedAsTexture()
 	{
-		WebPage page = _pages.Create("Test", new WebPageOptions
+		PluginWebContent webContent = _webContents.Create("Test", new PluginWebContentOptions
 		{
 			Width = 320, Height = 240,
 			Html = "<body style='margin: 0; background: white'><input id='i' autofocus style='width: 100%; height: 200px' oninput='browsingway.postMessage(i.value)'>"
 		});
-		page.EventRaised += _events.Add;
-		WaitUntil(() => page.GetTexture() != null, "there is a texture");
-		Assert.Equal(new Vector2(320, 240), page.GetTexture()!.Size);
+		webContent.EventRaised += _events.Add;
+		WaitUntil(() => webContent.GetTexture() != null, "there is a texture");
+		Assert.Equal(new Vector2(320, 240), webContent.GetTexture()!.Size);
 
-		WaitUntil(() => { page.GetTexture(); return _events.Any(e => e["event"]!.ToString() == "loaded"); }, "the page is loaded");
+		WaitUntil(() => { webContent.GetTexture(); return _events.Any(e => e["event"]!.ToString() == "loaded"); }, "the page is loaded");
 		for (int i = 0; i < 20 && Messages().Count == 0; i++)
 		{
-			page.SendMouse(new Vector2(50, 50), down: MouseButton.Primary);
-			page.SendMouse(new Vector2(50, 50), up: MouseButton.Primary);
-			page.InsertText("\u00e4 \ud83d\ude00");
-			for (int f = 0; f < 20; f++) { page.GetTexture(); Run(0.01); }
+			webContent.SendMouse(new Vector2(50, 50), down: MouseButton.Primary);
+			webContent.SendMouse(new Vector2(50, 50), up: MouseButton.Primary);
+			webContent.InsertText("\u00e4 \ud83d\ude00");
+			for (int f = 0; f < 20; f++) { webContent.GetTexture(); Run(0.01); }
 		}
 
 		Assert.StartsWith("\u00e4 \ud83d\ude00", Messages()[0]);
 
 		// Keyboard on demand
-		Assert.False(_pages.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
-		page.SetKeyboardFocus(true);
-		page.GetTexture();
-		Assert.True(_pages.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
+		Assert.False(_webContents.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
+		webContent.SetKeyboardFocus(true);
+		webContent.GetTexture();
+		Assert.True(_webContents.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
 	}
 
 	[RendererFact]
 	public void PagesAreOnlyPaintedWhileTheyAreUsed()
 	{
 		Server.Page("/animated", "<body style='background: white'><script>let n = 0; (function f() { if (++n % 5 == 0) fetch('/frame'); requestAnimationFrame(f) })(); setInterval(() => fetch('/timer'), 100)</script>");
-		WebPage page = Show(new WebPageOptions { Url = Server.Url("/animated") });
+		PluginWebContent webContent = Show(new PluginWebContentOptions { Url = Server.Url("/animated") });
 		WaitUntil(() => Server.Hits("/frame") > 2, "the page is painted");
 
-		_drawnPage = null;
+		_drawnContent = null;
 		Run(1.2);
 		int frames = Server.Hits("/frame");
 		int timer = Server.Hits("/timer");
@@ -400,20 +400,20 @@ public sealed class WebPageTests : UiTest
 		// Scripts keep running, but Chromium limits timers to about one per second
 		WaitUntil(() => Server.Hits("/timer") > timer, "the timer still runs");
 
-		_drawnPage = page;
+		_drawnContent = webContent;
 		WaitUntil(() => Server.Hits("/frame") > frames + 2, "the page is painted again");
 	}
 
 	[RendererFact]
 	public void FramerateCanBeChangedWithoutLosingThePage()
 	{
-		WebPage page = Show(new WebPageOptions
+		PluginWebContent webContent = Show(new PluginWebContentOptions
 		{
 			Html = "<body style='background: white'><script>let n = 0; (function f() { n++; requestAnimationFrame(f) })(); setInterval(() => { browsingway.postMessage(n * 2); n = 0 }, 500)</script>"
 		});
 		WaitUntil(() => Messages().Count > 0 && int.Parse(Messages()[^1]) > 40, "the page runs with 60 fps");
 
-		page.Update(page.Options with { Framerate = 10 });
+		webContent.Update(webContent.Options with { Framerate = 10 });
 
 		WaitUntil(() => int.Parse(Messages()[^1]) is > 2 and < 20, "the page runs with 10 fps");
 		Assert.Single(_events, e => e["event"]!.ToString() == "loaded");
@@ -421,12 +421,12 @@ public sealed class WebPageTests : UiTest
 
 	#endregion
 
-	private WebPage Show(WebPageOptions options, string owner = "Test")
+	private PluginWebContent Show(PluginWebContentOptions options, string owner = "Test")
 	{
-		WebPage page = _pages.Create(owner, options);
-		page.EventRaised += _events.Add;
-		_drawnPage = page;
-		return page;
+		PluginWebContent webContent = _webContents.Create(owner, options);
+		webContent.EventRaised += _events.Add;
+		_drawnContent = webContent;
+		return webContent;
 	}
 
 	private JsonObject Event(string name, int seconds = 10)
@@ -437,14 +437,14 @@ public sealed class WebPageTests : UiTest
 
 	private List<string> Messages() => _events.Where(e => e["event"]!.ToString() == "message").Select(e => e["message"]!.ToString()).ToList();
 
-	private void WaitUntilPainted(WebPage page, uint color)
+	private void WaitUntilPainted(PluginWebContent webContent, uint color)
 	{
 		string last = "nothing";
 		try
 		{
 			WaitUntil(() =>
 			{
-				ImGuiSharedTexture? texture = page.GetTexture();
+				ImGuiSharedTexture? texture = webContent.GetTexture();
 				if (texture == null) return false;
 
 				uint pixel = Fixture.Graphics.ReadPixel(texture, 200, 200);
@@ -464,10 +464,10 @@ public sealed class WebPageTests : UiTest
 		ImGui.SetNextWindowSize(new Vector2(600, 400));
 		ImGui.Begin("Window of another plugin");
 		ImGui.Text("Some text above the page");
-		if (_drawnPage != null)
+		if (_drawnContent != null)
 		{
 			_pagePos = ImGui.GetCursorScreenPos();
-			_result = _drawnPage.Draw(_size, 1, true);
+			_result = _drawnContent.Draw(_size, 1, true);
 		}
 
 		// Makes the window scrollable

@@ -1,5 +1,6 @@
 using Browsingway.Common;
 using Browsingway.Services;
+using Browsingway.Services.PluginIpc;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
@@ -14,6 +15,7 @@ internal class GeneralSettingsTab
 
 	private readonly Configuration _config;
 	private readonly PluginPermissions _permissions;
+	private readonly Func<string, bool> _isPluginInstalled;
 
 	// Edit state, _config is not modified until ApplyChanges
 	private RenderingBackend _backend;
@@ -22,12 +24,14 @@ internal class GeneralSettingsTab
 	internal readonly List<string> _allowedSites = [];
 	private string _newSite = "";
 	internal string _browserStartPage = "";
-	internal readonly Dictionary<string, bool> _pluginPermissions = [];
+	internal readonly Dictionary<string, bool> _pluginPermissions = []; // without the removed ones
 
-	public GeneralSettingsTab(Configuration config, PluginPermissions permissions)
+	/// <param name="isPluginInstalled">Gets the internal name of another plugin.</param>
+	public GeneralSettingsTab(Configuration config, PluginPermissions permissions, Func<string, bool> isPluginInstalled)
 	{
 		_config = config;
 		_permissions = permissions;
+		_isPluginInstalled = isPluginInstalled;
 		RevertChanges();
 	}
 
@@ -38,7 +42,7 @@ internal class GeneralSettingsTab
 			|| _browserStartPage != _config.BrowserStartPage
 			|| _onlyAllowedSites != _config.OnlyAllowedSites
 			|| !_allowedSites.SequenceEqual(_config.AllowedSites)
-			|| _config.PluginPermissions.Exists(p => _pluginPermissions[p.InternalName] != p.IsAllowed);
+			|| _config.PluginPermissions.Exists(p => !_pluginPermissions.TryGetValue(p.InternalName, out bool isAllowed) || isAllowed != p.IsAllowed);
 	}
 
 	public void ApplyChanges()
@@ -51,7 +55,14 @@ internal class GeneralSettingsTab
 		_config.AllowedSites.AddRange(_allowedSites);
 		foreach (PluginPermission permission in _config.PluginPermissions.ToArray())
 		{
-			_permissions.Set(new CallingPlugin(permission.InternalName, permission.Name), _pluginPermissions[permission.InternalName]);
+			if (_pluginPermissions.TryGetValue(permission.InternalName, out bool isAllowed))
+			{
+				_permissions.Set(new CallingPlugin(permission.InternalName, permission.Name), isAllowed);
+			}
+			else
+			{
+				_permissions.Remove(permission.InternalName);
+			}
 		}
 	}
 
@@ -79,11 +90,13 @@ internal class GeneralSettingsTab
 	}
 
 	/// <summary>
-	/// Called when the user has answered the question of a plugin. Pending edits are kept.
+	/// Called when the user has answered the question of a plugin, or an answer was removed. Pending edits are kept.
 	/// </summary>
 	public void OnPermissionChanged(string internalName)
 	{
-		_pluginPermissions[internalName] = _permissions.Get(internalName) == PermissionState.Granted;
+		PermissionState state = _permissions.Get(internalName);
+		if (state == PermissionState.Undecided) _pluginPermissions.Remove(internalName);
+		else _pluginPermissions[internalName] = state == PermissionState.Granted;
 	}
 
 	public void Draw()
@@ -98,16 +111,23 @@ internal class GeneralSettingsTab
 		// Rendering Backend
 		ImGui.Text("Rendering Backend");
 		ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
-		if (ImGui.BeginCombo("##Backend", _backend.ToString()))
+		if (ImGui.BeginCombo("##Backend", GetBackendDisplayName(_backend)))
 		{
 			foreach (var backend in Enum.GetValues<RenderingBackend>())
 			{
-				if (ImGui.Selectable(backend.ToString(), _backend == backend))
+				if (ImGui.Selectable(GetBackendDisplayName(backend), _backend == backend))
 				{
 					_backend = backend;
 				}
 			}
 			ImGui.EndCombo();
+		}
+
+		ImGui.SameLine();
+		ImGui.TextDisabled("?");
+		if (ImGui.IsItemHovered())
+		{
+			ImGui.SetTooltip($"Chromium Embedded Framework, active version:\n{DependencyManager._cefVersion}");
 		}
 
 		ImGuiHelpers.ScaledDummy(10);
@@ -180,21 +200,38 @@ internal class GeneralSettingsTab
 		ImGui.Unindent();
 	}
 
+	private static string GetBackendDisplayName(RenderingBackend backend) => backend switch
+	{
+		RenderingBackend.CEF => "CEF (latest)",
+		_ => backend.ToString()
+	};
+
 	private void DrawPluginPermissions()
 	{
-		if (_config.PluginPermissions.Count == 0)
+		if (_pluginPermissions.Count == 0)
 		{
-			ImGui.TextDisabled("No other plugin has asked to show web content yet.");
+			ImGui.TextDisabled("No other plugin may show web content yet.");
 			return;
 		}
 
 		ImGui.Text("These plugins may show web content:");
 		foreach (PluginPermission permission in _config.PluginPermissions)
 		{
-			bool isAllowed = _pluginPermissions[permission.InternalName];
+			if (!_pluginPermissions.TryGetValue(permission.InternalName, out bool isAllowed)) continue;
+
+			if (ImGui.Button($"Remove##{permission.InternalName}")) _pluginPermissions.Remove(permission.InternalName);
+			if (ImGui.IsItemHovered()) ImGui.SetTooltip("Forgets your answer, the plugin has to ask you again.");
+
+			ImGui.SameLine();
 			if (ImGui.Checkbox($"{permission.Name}##{permission.InternalName}", ref isAllowed))
 			{
 				_pluginPermissions[permission.InternalName] = isAllowed;
+			}
+
+			if (!_isPluginInstalled(permission.InternalName))
+			{
+				ImGui.SameLine();
+				ImGui.TextDisabled("(not installed)");
 			}
 		}
 	}
@@ -310,7 +347,7 @@ internal class GeneralSettingsTab
 		}
 
 		ImGui.SameLine();
-		string? newSite = SiteFilter.GetSite(_newSite);
+		string? newSite = UrlFilter.GetSite(_newSite);
 		using (ImRaii.Disabled(newSite == null))
 		{
 			add |= ImGui.Button("Add");

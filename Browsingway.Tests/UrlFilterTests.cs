@@ -2,7 +2,7 @@ using Browsingway.Common;
 
 namespace Browsingway.Tests;
 
-public class SiteFilterTests
+public class UrlFilterTests
 {
 	[Theory]
 	[InlineData("example.com", "example.com")]
@@ -19,7 +19,7 @@ public class SiteFilterTests
 	[InlineData("", null)]
 	[InlineData("not a site", null)]
 	[InlineData("file:///C:/Windows", null)]
-	public void SitesAreNormalized(string text, string? expected) => Assert.Equal(expected, SiteFilter.GetSite(text));
+	public void SitesAreNormalized(string text, string? expected) => Assert.Equal(expected, UrlFilter.GetSite(text));
 
 	[Theory]
 	[InlineData("https://example.com/", true)]
@@ -36,8 +36,8 @@ public class SiteFilterTests
 	[InlineData("file:///C:/example.com", false)]
 	[InlineData("javascript:alert(1)", false)]
 	[InlineData("", false)]
-	public void OnlyTheSiteAndItsSubdomainsAreAllowed(string url, bool expected) => Assert.Equal(expected, SiteFilter.IsAllowed(url, ["example.com"]));
+	public void OnlyTheSiteAndItsSubdomainsAreAllowed(string url, bool expected) => Assert.Equal(expected, UrlFilter.IsAllowed(url, ["example.com"]));
 
 	[Fact]
-	public void NothingIsAllowedWithAnEmptyList() => Assert.False(SiteFilter.IsAllowed("https://example.com", []));
+	public void NothingIsAllowedWithAnEmptyList() => Assert.False(UrlFilter.IsAllowed("https://example.com", []));
 }

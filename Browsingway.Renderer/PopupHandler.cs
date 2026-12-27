@@ -6,7 +6,7 @@ namespace Browsingway.Renderer;
 /// <summary>
 /// Reports links to new windows instead of letting CEF open a native window outside of the game.
 /// </summary>
-internal class TabLifeSpanHandler : LifeSpanHandler
+internal class PopupHandler : LifeSpanHandler
 {
 	public event EventHandler<string>? OpenTabRequested;
 

@@ -13,18 +13,18 @@ internal sealed class InterfaceExample : IExample
 {
 	private static readonly TimeSpan _updateInterval = TimeSpan.FromSeconds(0.25);
 
-	private readonly BrowsingwayPage _page;
+	private readonly WebContent _content;
 	private long _lastUpdate;
 	private Vector4 _color = new(0.4f, 0.8f, 1, 1);
 	private int _clicks;
 
 	public InterfaceExample(BrowsingwayClient client, string webDir)
 	{
-		_page = client.CreatePage(new PageOptions { Folder = webDir });
+		_content = client.CreateWebContent(new WebContentOptions { Folder = webDir });
 
 		// The page forgets everything when it is loaded again
-		_page.Loaded += (_, _) => SendState();
-		_page.MessageReceived += OnMessage;
+		_content.Loaded += (_, _) => SendState();
+		_content.MessageReceived += OnMessage;
 	}
 
 	public string Name => "Own interface";
@@ -45,16 +45,16 @@ internal sealed class InterfaceExample : IExample
 		if (Stopwatch.GetElapsedTime(_lastUpdate) > _updateInterval)
 		{
 			_lastUpdate = Stopwatch.GetTimestamp();
-			_page.PostMessage(new { Type = "framerate", Value = ImGui.GetIO().Framerate });
+			_content.PostMessage(new { Type = "framerate", Value = ImGui.GetIO().Framerate });
 		}
 
-		_page.Draw(ImGui.GetContentRegionAvail());
+		_content.Draw(ImGui.GetContentRegionAvail());
 	}
 
 	/// <summary>
 	/// Any object can be a message, it arrives as { type: "state", clicks: 5, color: "#66ccff" }.
 	/// </summary>
-	private void SendState() => _page.PostMessage(new { Type = "state", Clicks = _clicks, Color = ToHex(_color) });
+	private void SendState() => _content.PostMessage(new { Type = "state", Clicks = _clicks, Color = ToHex(_color) });
 
 	private void OnMessage(JsonNode? message, string url)
 	{

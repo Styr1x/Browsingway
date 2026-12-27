@@ -8,7 +8,7 @@ namespace Browsingway.Tests;
 /// <summary>
 /// The file that plugin authors copy.
 /// </summary>
-public sealed class BrowsingwayClientTests : IpcTestBase
+public sealed class BrowsingwayClientTests : PluginIpcTestBase
 {
 	private const string _echo = "<title>Echo</title><body style='margin: 0; background: white; height: 600px'>text<script>addEventListener('browsingway', e => browsingway.postMessage(e.detail))</script>";
 
@@ -29,28 +29,28 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 	public void PagesSurviveARestartOfBrowsingway()
 	{
 		int loaded = 0;
-		PageDrawResult result = default;
-		BrowsingwayPage page = _client.CreatePage(new PageOptions { Html = "first", Window = new PageWindowOptions { Locked = true } });
-		page.Loaded += (_, _) => loaded++;
-		DrawContent = () => result = page.Draw(new Vector2(300, 200));
+		WebContentDrawResult result = default;
+		WebContent webContent = _client.CreateWebContent(new WebContentOptions { Html = "first", Window = new WebContentWindowOptions { Locked = true } });
+		webContent.Loaded += (_, _) => loaded++;
+		DrawContent = () => result = webContent.Draw(new Vector2(300, 200));
 		Run(0.1);
 		Assert.False(_client.IsAvailable);
 		Assert.False(result.IsDrawn);
-		page.Update(new PageOptions { Html = _echo, Window = new PageWindowOptions { Visible = false } });
+		webContent.Update(new WebContentOptions { Html = _echo, Window = new WebContentWindowOptions { Visible = false } });
 
 		Ipc.Start();
 		Run(0.1);
 		Assert.True(_client.IsAvailable);
-		Assert.True(_client.Supports("page.html"));
+		Assert.True(_client.Supports("webContent.html"));
 		Assert.Equal(BrowsingwayPermission.Undecided, _client.Permission);
 
 		Allow();
 		WaitUntil(() => loaded == 1 && result.IsDrawn, "the page is there");
 		Assert.Equal(BrowsingwayPermission.Granted, _client.Permission);
-		Assert.Equal("Echo", page.Title);
+		Assert.Equal("Echo", webContent.Title);
 
 		Ipc.Dispose();
-		Pages.RemoveAll(PluginName);
+		WebContents.RemoveAll(PluginName);
 		Run(0.1);
 		Assert.False(_client.IsAvailable);
 		Assert.False(result.IsDrawn);
@@ -58,7 +58,7 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 		Ipc = CreateService();
 		Ipc.Start();
 		WaitUntil(() => loaded == 2 && result.IsDrawn, "the page is back");
-		Services.Pages.WebPageOptions options = Assert.Single(Pages.Pages).Options;
+		Services.PluginIpc.PluginWebContentOptions options = Assert.Single(WebContents.All).Options;
 		Assert.Equal(_echo, options.Html);
 		Assert.True(options.Window is { Locked: true, Visible: false });
 	}
@@ -68,19 +68,19 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 	{
 		Ipc.Start();
 		Allow();
-		BrowsingwayPage page = _client.CreatePage(new PageOptions { Html = "", Window = new PageWindowOptions { X = 700, Y = 650, Width = 400, Height = 300 } });
-		page.Update(new PageOptions { Window = new PageWindowOptions { Placement = PageWindowPlacement.Anchored, Width = 30 } });
+		WebContent webContent = _client.CreateWebContent(new WebContentOptions { Html = "", Window = new WebContentWindowOptions { X = 700, Y = 650, Width = 400, Height = 300 } });
+		webContent.Update(new WebContentOptions { Window = new WebContentWindowOptions { Placement = WebContentWindowPlacement.Anchored, Width = 30 } });
 		Run(0.1);
-		Services.Pages.WebPageOptions options = Assert.Single(Pages.Pages).Options;
-		Assert.True(options.Window is { Placement: Services.Pages.WindowPlacement.Anchored, X: null, Width: 30, Height: null });
+		Services.PluginIpc.PluginWebContentOptions options = Assert.Single(WebContents.All).Options;
+		Assert.True(options.Window is { Placement: Services.PluginIpc.WindowPlacement.Anchored, X: null, Width: 30, Height: null });
 
 		Ipc.Dispose();
-		Pages.RemoveAll(PluginName);
+		WebContents.RemoveAll(PluginName);
 		Run(0.1);
 		Ipc = CreateService();
 		Ipc.Start();
 
-		Assert.Equal(options.Window, Assert.Single(Pages.Pages).Options.Window);
+		Assert.Equal(options.Window, Assert.Single(WebContents.All).Options.Window);
 	}
 
 	[RendererFact]
@@ -89,9 +89,9 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 		Ipc.Start();
 		Allow();
 		JsonNode? message = null;
-		BrowsingwayPage page = _client.CreatePage(new PageOptions { Html = _echo });
-		page.MessageReceived += (m, _) => message = m;
-		page.Loaded += (_, _) => page.PostMessage(new { HitPoints = 5, Name = "\u00e4" });
+		WebContent webContent = _client.CreateWebContent(new WebContentOptions { Html = _echo });
+		webContent.MessageReceived += (m, _) => message = m;
+		webContent.Loaded += (_, _) => webContent.PostMessage(new { HitPoints = 5, Name = "\u00e4" });
 
 		WaitUntil(() => message != null, "the message is back");
 
@@ -106,17 +106,17 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 		Allow();
 		Server.Page("/a", "a").Page("/b", "b");
 		List<string> addresses = [];
-		BrowsingwayPage page = _client.CreatePage(new PageOptions { Url = Server.Url("/a") });
-		page.Loaded += (url, _) => addresses.Add(url);
+		WebContent webContent = _client.CreateWebContent(new WebContentOptions { Url = Server.Url("/a") });
+		webContent.Loaded += (url, _) => addresses.Add(url);
 		WaitUntil(() => addresses.Count == 1, "the first page is open");
-		page.ExecuteJs("location.href = '/b'");
+		webContent.ExecuteJs("location.href = '/b'");
 		WaitUntil(() => addresses.Count == 2, "the link is open");
 
-		page.Navigate(Server.Url("/a"));
+		webContent.Navigate(Server.Url("/a"));
 		WaitUntil(() => addresses.Count == 3, "the first page is open again");
 
 		// No second navigation with the next sync
-		page.Update(new PageOptions { Muted = true });
+		webContent.Update(new WebContentOptions { Muted = true });
 		Run(0.8);
 		Assert.Equal([Server.Url("/a"), Server.Url("/b"), Server.Url("/a")], addresses);
 	}
@@ -127,7 +127,7 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 		Ipc.Start();
 		Allow();
 		List<string> messages = [];
-		BrowsingwayPage page = _client.CreatePage(new PageOptions
+		WebContent webContent = _client.CreateWebContent(new WebContentOptions
 		{
 			Width = 300, Height = 200,
 			Html = """
@@ -137,23 +137,23 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 				</script>
 				"""
 		});
-		page.MessageReceived += (m, _) => messages.Add(m!.ToString());
-		PageTexture? texture = null;
-		DrawContent = () => texture = page.GetTexture();
+		webContent.MessageReceived += (m, _) => messages.Add(m!.ToString());
+		WebContentTexture? texture = null;
+		DrawContent = () => texture = webContent.GetTexture();
 		WaitUntil(() => texture != null, "there is a picture");
 		Assert.Equal(new Vector2(300, 200), texture!.Value.Size);
 		Run(0.5);
 
 		Vector2 position = new(50, 50);
-		page.MouseMove(position);
-		page.MouseDown(position);
-		page.MouseUp(position);
-		page.MouseDown(position, isDoubleClick: true);
-		page.MouseUp(position);
-		page.MouseDown(position, PageMouseButton.Right);
-		page.MouseUp(position, PageMouseButton.Right);
+		webContent.MouseMove(position);
+		webContent.MouseDown(position);
+		webContent.MouseUp(position);
+		webContent.MouseDown(position, isDoubleClick: true);
+		webContent.MouseUp(position);
+		webContent.MouseDown(position, WebContentMouseButton.Right);
+		webContent.MouseUp(position, WebContentMouseButton.Right);
 		// Touchpads send parts of a step
-		page.MouseWheel(position, new Vector2(0, -0.5f));
+		webContent.MouseWheel(position, new Vector2(0, -0.5f));
 
 		WaitUntil(() => messages.Contains("scroll"), "the page was scrolled");
 		Assert.Equal(["mousedown0", "mouseup0", "mousedown0", "mouseup0", "dblclick0", "mousedown2"], messages.Take(6));
@@ -167,29 +167,47 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 		Ipc.Start();
 		Allow();
 
-		for (int i = 0; i < 3; i++) _client.CreatePage(new PageOptions { Url = "nonsense" });
+		for (int i = 0; i < 3; i++) _client.CreateWebContent(new WebContentOptions { Url = "nonsense" });
 		Run(0.1);
 
-		Assert.Contains("invalid_value", Assert.Single(log, l => l.Contains("Page.Create")));
+		Assert.Contains("invalid_value", Assert.Single(log, l => l.Contains("WebContent.Create")));
 	}
 
 	[RendererFact]
 	public void DeniedPagesComeBackWhenTheUserChangesTheirMind()
 	{
 		Ipc.Start();
-		BrowsingwayPage page = _client.CreatePage(new PageOptions { Html = _echo });
+		WebContent webContent = _client.CreateWebContent(new WebContentOptions { Html = _echo });
 		Run(0.1);
 
-		Permissions.Set(new CallingPlugin(PluginName, "Test Plugin"), false);
+		Permissions.Set(new Services.PluginIpc.CallingPlugin(PluginName, "Test Plugin"), false);
 		Assert.Equal(BrowsingwayPermission.Denied, _client.Permission);
-		Assert.Empty(Pages.Pages);
+		Assert.Empty(WebContents.All);
 
 		Allow();
-		Assert.Single(Pages.Pages);
+		Assert.Single(WebContents.All);
 
-		page.Dispose();
+		webContent.Dispose();
 		Run(0.1);
-		Assert.Empty(Pages.Pages);
+		Assert.Empty(WebContents.All);
+	}
+
+	/// <summary>
+	/// E.g. with embedded pictures.
+	/// </summary>
+	[RendererFact]
+	public void LargePagesWork()
+	{
+		Ipc.Start();
+		Allow();
+		string? message = null;
+		string html = $"<script>onload = () => browsingway.postMessage(document.getElementById('data').textContent.length)</script><pre id='data'>{new string('x', 9_900_000)}</pre>";
+
+		WebContent webContent = _client.CreateWebContent(new WebContentOptions { Html = html, Width = 300, Height = 200 });
+		webContent.MessageReceived += (json, _) => message = json?.ToJsonString();
+		WaitUntil(() => message != null, "the page is loaded");
+
+		Assert.Equal("9900000", message);
 	}
 
 	[RendererFact]
@@ -199,7 +217,7 @@ public sealed class BrowsingwayClientTests : IpcTestBase
 		_client.SuggestOverlay(new OverlaySuggestion
 		{
 			Name = "Timers", Url = "https://example.com", Visibility = OverlayVisibility.Hidden,
-			Window = new PageWindowOptions { Placement = PageWindowPlacement.Anchored, Anchor = PageWindowAnchor.BottomRight },
+			Window = new WebContentWindowOptions { Placement = WebContentWindowPlacement.Anchored, Anchor = WebContentWindowAnchor.BottomRight },
 			VisibilityRules = [.. Enum.GetValues<OverlayTrigger>().Select(t => new OverlayVisibilityRule { Trigger = t, Action = OverlayAction.Disable })]
 		});
 		Run(0.1);

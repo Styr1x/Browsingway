@@ -21,15 +21,16 @@ internal class RenderProcessManager : IDisposable
 	private readonly string _pluginDir;
 	private readonly ServiceContainer _services;
 
-	private const uint _maxRestarts = 5;
-	private const int _maxCacheDirs = 16;
-	private const uint _checkDelaySeconds = 1;
-	private const uint _processOkAfterSeconds = 5;
+	private const uint _maxRestarts = 5; // crashes in a row until we give up
+	private const int _maxCacheDirs = 16; // more than anyone runs games, ends the search if no directory can be locked at all
+	private const int _maxShutdownMilliseconds = 3000; // usually takes 200, Chromium stores its last changes meanwhile
+	private const uint _checkDelaySeconds = 1; // how often we check if the process is alive
+	private const uint _processOkAfterSeconds = 5; // not a crash in a row anymore if it has run that long
 
 #if DEBUG
-	private const int _defaultRemoteDebuggingPort = 9223;
+	private const int _defaultRemoteDebuggingPort = 9223; // pages can be inspected at http://localhost:9223
 #else
-	private const int _defaultRemoteDebuggingPort = 0;
+	private const int _defaultRemoteDebuggingPort = 0; // off, it would give every local program access to the pages
 #endif
 
 	private DateTime _lastRenderCheck = DateTime.MinValue;
@@ -125,16 +126,17 @@ internal class RenderProcessManager : IDisposable
 	{
 		lock (_endpointsLock)
 		{
-			int count = _localEndpoints.Count;
-			_localEndpoints.UnionWith(endpoints);
-			if (_localEndpoints.Count == count || !_running) return;
+			string[] newEndpoints = [.. endpoints.Except(_localEndpoints)];
+			_localEndpoints.UnionWith(newEndpoints);
+			if (newEndpoints.Length == 0 || !_running) return;
+
+			_services.PluginLog.Info($"An overlay connects to another local program: {string.Join(", ", newEndpoints)}");
 
 			// Already on its way otherwise
 			if (_hasNewEndpoints) return;
 			_hasNewEndpoints = true;
 		}
 
-		_services.PluginLog.Info("An overlay connects to another local program.");
 		Restart(false);
 	}
 
@@ -261,10 +263,10 @@ internal class RenderProcessManager : IDisposable
 		handle.Set();
 		handle.Dispose();
 
-		// Give the process a sec to gracefully shut down, then kill it
+		// Give the process some time to gracefully shut down, then kill it
 		try
 		{
-			process.WaitForExit(1000);
+			process.WaitForExit(_maxShutdownMilliseconds);
 			process.Kill();
 		}
 		catch (InvalidOperationException)

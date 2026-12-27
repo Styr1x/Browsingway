@@ -24,11 +24,13 @@ internal class OverlayWindow : Window, IDisposable
 	private readonly Action? _onSizeChanged;
 
 	private static readonly Vector2 _defaultSize = new(640, 480);
+	private static readonly Vector2 _defaultPosition = new(60, 60); // fixed in ImGui
 
 	private bool _captureCursor;
 	private ImGuiMouseCursor _cursor;
 	private bool _mouseInWindow;
 	private Vector2 _size;
+	private (Vector2 Position, Vector2 Size)? _bounds;
 	private bool _hasRenderError;
 	private ImGuiSharedTexture? _textureHandler;
 	private Exception? _textureRenderException;
@@ -75,6 +77,32 @@ internal class OverlayWindow : Window, IDisposable
 	{
 		if (_size == Vector2.Zero) return null;
 		return _size;
+	}
+
+	/// <summary>
+	/// Where the window was drawn the last time, in percent of the game. Null if it wasn't visible yet.
+	/// </summary>
+	public (Vector2 Position, Vector2 Size)? Bounds => _bounds;
+
+	/// <summary>
+	/// Gets where a window is going to appear that wasn't visible yet, in percent of the game: at its saved position, or where ImGui puts new windows.
+	/// </summary>
+	public static (Vector2 Position, Vector2 Size) GetExpectedBounds(Guid guid)
+	{
+		ImGuiViewportPtr screen = ImGui.GetMainViewport();
+		Vector2 position = _defaultPosition;
+		Vector2 size = _defaultSize * ImGuiHelpers.GlobalScale;
+
+		ImGuiWindowSettingsPtr saved = ImGuiP.FindWindowSettings(ImGuiP.ImHashStr($"###{guid}"));
+		if (!saved.IsNull && saved.Size is { X: > 0, Y: > 0 })
+		{
+			position = new Vector2(saved.Pos.X, saved.Pos.Y);
+			size = new Vector2(saved.Size.X, saved.Size.Y);
+			// Only set if the window can leave the game (multi-monitor windows of Dalamud)
+			if (saved.ViewportId != 0) position += new Vector2(saved.ViewportPos.X, saved.ViewportPos.Y) - screen.Pos;
+		}
+
+		return (position / screen.Size * 100, size / screen.Size * 100);
 	}
 
 	/// <summary>
@@ -328,6 +356,9 @@ internal class OverlayWindow : Window, IDisposable
 	
 	public override void Draw()
 	{
+		ImGuiViewportPtr screen = ImGui.GetMainViewport();
+		_bounds = ((ImGui.GetWindowPos() - screen.Pos) / screen.Size * 100, ImGui.GetWindowSize() / screen.Size * 100);
+
 		HandleWindowSize();
 
 		if (_textureHandler != null && !_hasRenderError)

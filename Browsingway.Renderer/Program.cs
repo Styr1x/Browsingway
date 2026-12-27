@@ -18,7 +18,7 @@ internal static class Program
 
 	private static RendererRpc _rpc = null!;
 
-	private static readonly Dictionary<Guid, Overlay> _overlays = new();
+	private static readonly Dictionary<Guid, WebContent> _webContents = new();
 	private static readonly Dictionary<Guid, PluginContent> _pluginContents = new();
 
 	// The only sites browser tabs may open, null for no restriction
@@ -98,9 +98,9 @@ internal static class Program
 		}
 
 		// Chromium paints until the end, so the device has to be the last one
-		foreach (Overlay overlay in _overlays.Values)
+		foreach (WebContent webContent in _webContents.Values)
 		{
-			overlay.Dispose();
+			webContent.Dispose();
 		}
 
 		CefHandler.Shutdown();
@@ -110,7 +110,7 @@ internal static class Program
 	private static void InitializeIpc()
 	{
 		// Declarative state sync
-		_rpc.SyncOverlays += RpcOnSyncOverlays;
+		_rpc.SyncWebContents += RpcOnSyncWebContents;
 
 		// Imperative actions (user-triggered, not state)
 		_rpc.Navigate += RpcOnNavigate;
@@ -120,14 +120,14 @@ internal static class Program
 		_rpc.GoBack += RpcOnGoBack;
 		_rpc.GoForward += RpcOnGoForward;
 		_rpc.Reload += RpcOnReload;
-		_rpc.PageContent += RpcOnPageContent;
+		_rpc.PluginContent += RpcOnPluginContent;
 		_rpc.ExecuteJs += RpcOnExecuteJs;
 		_rpc.InsertText += RpcOnInsertText;
 	}
 
 	#region Declarative State Sync
 
-	private static void RpcOnSyncOverlays(SyncOverlaysMessage msg)
+	private static void RpcOnSyncWebContents(SyncWebContentsMessage msg)
 	{
 		lock (_lockIpc)
 		{
@@ -138,40 +138,40 @@ internal static class Program
 
 			var desiredGuids = new HashSet<Guid>();
 
-			// Build set of desired overlays and create/update each
-			foreach (var state in msg.Overlays)
+			// Build set of desired web contents and create/update each
+			foreach (var state in msg.WebContents)
 			{
 				var guid = new Guid(state.Guid.Span);
 				desiredGuids.Add(guid);
 
-				if (_overlays.TryGetValue(guid, out var existing))
+				if (_webContents.TryGetValue(guid, out var existing))
 				{
 					if (existing.NeedsRecreation(state))
 					{
 						existing.Dispose();
-						_overlays.Remove(guid);
-						CreateOverlay(guid, state);
+						_webContents.Remove(guid);
+						CreateWebContent(guid, state);
 					}
 					else
 					{
-						// Update existing overlay
+						// Update the existing one
 						existing.Update(state);
 					}
 				}
 				else
 				{
-					// Create new overlay
-					CreateOverlay(guid, state);
+					// Create a new one
+					CreateWebContent(guid, state);
 				}
 			}
 
-			// Remove overlays not in desired state
-			var toRemove = _overlays.Keys.Where(g => !desiredGuids.Contains(g)).ToList();
+			// Remove the ones not in desired state
+			var toRemove = _webContents.Keys.Where(g => !desiredGuids.Contains(g)).ToList();
 			foreach (var guid in toRemove)
 			{
-				if (_overlays.Remove(guid, out var overlay))
+				if (_webContents.Remove(guid, out var webContent))
 				{
-					overlay.Dispose();
+					webContent.Dispose();
 				}
 
 				_pluginContents.Remove(guid);
@@ -179,12 +179,12 @@ internal static class Program
 		}
 	}
 
-	private static void CreateOverlay(Guid guid, OverlayState state)
+	private static void CreateWebContent(Guid guid, WebContentState state)
 	{
 		Size size = new(state.Width, state.Height);
 		var renderHandler = new TextureRenderHandler(size);
 
-		Overlay overlay = new(state, _pluginContents.GetValueOrDefault(guid), url => _allowedSites is not { } sites || SiteFilter.IsAllowed(url, sites), renderHandler);
+		WebContent webContent = new(state, _pluginContents.GetValueOrDefault(guid), url => _allowedSites is not { } sites || UrlFilter.IsAllowed(url, sites), renderHandler);
 
 		renderHandler.TextureReady += (_, handle) =>
 		{
@@ -196,35 +196,35 @@ internal static class Program
 			_ = _rpc.SetCursor(new SetCursorMessage() {Guid = guid.ToByteArray(), Cursor = cursor});
 		};
 
-		overlay.PageEvent += (_, data) =>
+		webContent.WebContentEvent += (_, data) =>
 		{
-			_ = _rpc.PageEvent(guid, data.ToJsonString());
+			_ = _rpc.WebContentEvent(guid, data.ToJsonString());
 		};
 
-		if (state.Kind != PageKind.Plugin)
+		if (state.Kind != WebContentKind.Plugin)
 		{
-			ReportNavigation(guid, overlay);
+			ReportNavigation(guid, webContent);
 		}
 
-		overlay.Initialise();
-		_overlays.Add(guid, overlay);
+		webContent.Initialise();
+		_webContents.Add(guid, webContent);
 	}
 
 	/// <summary>
-	/// Reports address, title and so on. Pages of other plugins have their own events for that.
+	/// Reports address, title and so on. Web contents of other plugins have their own events for that.
 	/// </summary>
-	private static void ReportNavigation(Guid guid, Overlay overlay)
+	private static void ReportNavigation(Guid guid, WebContent webContent)
 	{
 		// Not set until a page is really open, it may still be redirected or blocked
 		string? currentUrl = null;
 
-		overlay.AddressChanged += (_, url) =>
+		webContent.AddressChanged += (_, url) =>
 		{
 			currentUrl = url;
 			_ = _rpc.UrlChanged(guid, url);
 		};
 
-		overlay.TitleChanged += (_, title) =>
+		webContent.TitleChanged += (_, title) =>
 		{
 			if (currentUrl != null)
 			{
@@ -232,17 +232,17 @@ internal static class Program
 			}
 		};
 
-		overlay.FaviconLoaded += (_, pixels) =>
+		webContent.FaviconLoaded += (_, pixels) =>
 		{
 			_ = _rpc.Favicon(guid, FaviconLoader.IconSize, pixels);
 		};
 
-		overlay.OpenTabRequested += (_, url) =>
+		webContent.OpenTabRequested += (_, url) =>
 		{
-			_ = _rpc.OpenTab(guid, url, overlay.Address);
+			_ = _rpc.OpenTab(guid, url, webContent.Address);
 		};
 
-		overlay.NavigationBlocked += (_, url) =>
+		webContent.NavigationBlocked += (_, url) =>
 		{
 			_ = _rpc.NavigationBlocked(guid, url);
 		};
@@ -260,8 +260,8 @@ internal static class Program
 				return;
 
 			var guid = new Guid(msg.Guid.Span);
-			if (_overlays.TryGetValue(guid, out var overlay))
-				overlay.Navigate(msg.Url);
+			if (_webContents.TryGetValue(guid, out var webContent))
+				webContent.Navigate(msg.Url);
 		}
 	}
 
@@ -273,8 +273,8 @@ internal static class Program
 				return;
 
 			var guid = new Guid(msg.Guid.Span);
-			if (_overlays.TryGetValue(guid, out var overlay))
-				overlay.Debug();
+			if (_webContents.TryGetValue(guid, out var webContent))
+				webContent.Debug();
 		}
 	}
 
@@ -286,8 +286,8 @@ internal static class Program
 				return;
 
 			var guid = new Guid(msg.Guid.Span);
-			if (_overlays.TryGetValue(guid, out var overlay))
-				overlay.HandleMouseEvent(msg);
+			if (_webContents.TryGetValue(guid, out var webContent))
+				webContent.HandleMouseEvent(msg);
 		}
 	}
 
@@ -299,8 +299,8 @@ internal static class Program
 				return;
 
 			var guid = new Guid(msg.Guid.Span);
-			if (_overlays.TryGetValue(guid, out var overlay))
-				overlay.HandleKeyEvent(msg);
+			if (_webContents.TryGetValue(guid, out var webContent))
+				webContent.HandleKeyEvent(msg);
 		}
 	}
 
@@ -312,8 +312,8 @@ internal static class Program
 				return;
 
 			var guid = new Guid(msg.Guid.Span);
-			if (_overlays.TryGetValue(guid, out var overlay))
-				overlay.GoBack();
+			if (_webContents.TryGetValue(guid, out var webContent))
+				webContent.GoBack();
 		}
 	}
 
@@ -325,12 +325,12 @@ internal static class Program
 				return;
 
 			var guid = new Guid(msg.Guid.Span);
-			if (_overlays.TryGetValue(guid, out var overlay))
-				overlay.GoForward();
+			if (_webContents.TryGetValue(guid, out var webContent))
+				webContent.GoForward();
 		}
 	}
 
-	private static void RpcOnPageContent(PageContentMessage msg)
+	private static void RpcOnPluginContent(PluginContentMessage msg)
 	{
 		lock (_lockIpc)
 		{
@@ -340,8 +340,8 @@ internal static class Program
 			var guid = new Guid(msg.Guid.Span);
 			PluginContent content = new(msg.Html, msg.Folder);
 			_pluginContents[guid] = content;
-			if (_overlays.TryGetValue(guid, out var overlay))
-				overlay.SetContent(content);
+			if (_webContents.TryGetValue(guid, out var webContent))
+				webContent.SetContent(content);
 		}
 	}
 
@@ -353,8 +353,8 @@ internal static class Program
 				return;
 
 			var guid = new Guid(msg.Guid.Span);
-			if (_overlays.TryGetValue(guid, out var overlay))
-				overlay.ExecuteJs(msg.Js);
+			if (_webContents.TryGetValue(guid, out var webContent))
+				webContent.ExecuteJs(msg.Js);
 		}
 	}
 
@@ -366,8 +366,8 @@ internal static class Program
 				return;
 
 			var guid = new Guid(msg.Guid.Span);
-			if (_overlays.TryGetValue(guid, out var overlay))
-				overlay.InsertText(msg.Text);
+			if (_webContents.TryGetValue(guid, out var webContent))
+				webContent.InsertText(msg.Text);
 		}
 	}
 
@@ -379,8 +379,8 @@ internal static class Program
 				return;
 
 			var guid = new Guid(msg.Guid.Span);
-			if (_overlays.TryGetValue(guid, out var overlay))
-				overlay.Reload(msg.IgnoreCache);
+			if (_webContents.TryGetValue(guid, out var webContent))
+				webContent.Reload(msg.IgnoreCache);
 		}
 	}
 

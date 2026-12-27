@@ -1,7 +1,7 @@
 extern alias sample;
 using Browsingway.Dev.Support;
 using Browsingway.Services;
-using Browsingway.Services.Pages;
+using Browsingway.Services.PluginIpc;
 using Browsingway.UI.Windows.SettingsTabs;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin;
@@ -14,7 +14,7 @@ namespace Browsingway.Tests;
 /// <summary>
 /// Another plugin from the first start until it is unloaded.
 /// </summary>
-public sealed class SamplePluginTests : IpcTestBase
+public sealed class SamplePluginTests : PluginIpcTestBase
 {
 	private const string _sampleName = "Browsingway.SamplePlugin";
 
@@ -39,12 +39,12 @@ public sealed class SamplePluginTests : IpcTestBase
 	{
 		Run(0.3);
 		Assert.Null(Permissions.NextQuestion);
-		Assert.Empty(Pages.Pages);
+		Assert.Empty(WebContents.All);
 
 		Open();
 
 		Assert.Equal("Browsingway Sample", Permissions.NextQuestion?.Name);
-		Assert.All(Pages.Pages, p => Assert.Equal(_sampleName, p.Owner));
+		Assert.All(WebContents.All, p => Assert.Equal(_sampleName, p.Owner));
 		AllowSample();
 		WaitUntil(() => ClicksInPage() == "0", "the interface shows the state of the plugin");
 	}
@@ -73,16 +73,16 @@ public sealed class SamplePluginTests : IpcTestBase
 
 		// The first element is the checkbox for the clock
 		SelectTab(2);
-		int pages = Pages.Pages.Count;
-		ClickDownUntil(() => Pages.Pages.Count > pages);
-		WebPage clock = Pages.Pages.Last();
+		int count = WebContents.All.Count;
+		ClickDownUntil(() => WebContents.All.Count > count);
+		PluginWebContent clock = WebContents.All.Last();
 		WaitUntil(() => clock.GetTexture() != null, "the clock is painted");
 
 		// Shows the window, changes all options on the way to the button and suggests an overlay
 		SelectTab(3);
-		pages = Pages.Pages.Count;
-		ClickDownUntil(() => Pages.Pages.Count > pages);
-		WebPage window = Pages.Pages.Last();
+		count = WebContents.All.Count;
+		ClickDownUntil(() => WebContents.All.Count > count);
+		PluginWebContent window = WebContents.All.Last();
 		Assert.True(window.Options.Window is { Visible: true, Locked: false, Placement: WindowPlacement.Free });
 		Assert.NotNull(window.Window);
 		ClickDownUntil(() => Suggestions.Count > 0, startAt: _lastClickY + ImGui.GetFrameHeightWithSpacing());
@@ -95,13 +95,13 @@ public sealed class SamplePluginTests : IpcTestBase
 	{
 		OpenAndAllow();
 		SelectTab(3);
-		int pages = Pages.Pages.Count;
-		ClickDownUntil(() => Pages.Pages.Count > pages);
+		int count = WebContents.All.Count;
+		ClickDownUntil(() => WebContents.All.Count > count);
 		Assert.NotEmpty(WindowSystem.Windows);
 
 		Unload();
 
-		Assert.Empty(Pages.Pages);
+		Assert.Empty(WebContents.All);
 		Assert.Empty(WindowSystem.Windows);
 		Assert.False(Dalamud.RunCommand("/bwsample"));
 		Assert.Equal([], Dalamud.Ipc.GetSubscribedChannels(_sampleName));
@@ -129,14 +129,14 @@ public sealed class SamplePluginTests : IpcTestBase
 	public void TheAnswerCanBeChangedInTheSettings()
 	{
 		OpenAndAllow();
-		GeneralSettingsTab settings = new(Config, Permissions);
+		GeneralSettingsTab settings = new(Config, Permissions, _ => true);
 
 		settings._pluginPermissions[_sampleName] = false;
 		Run(0.1);
-		Assert.NotEmpty(Pages.Pages);
+		Assert.NotEmpty(WebContents.All);
 		settings.ApplyChanges();
 		Run(0.1);
-		Assert.Empty(Pages.Pages);
+		Assert.Empty(WebContents.All);
 
 		settings._pluginPermissions[_sampleName] = true;
 		settings.ApplyChanges();
@@ -152,9 +152,9 @@ public sealed class SamplePluginTests : IpcTestBase
 		WaitUntil(() => ClicksInPage() == "1", "the click is counted");
 
 		Ipc.Dispose();
-		Pages.RemoveAll(_sampleName);
+		WebContents.RemoveAll(_sampleName);
 		Run(0.3);
-		Assert.Empty(Pages.Pages);
+		Assert.Empty(WebContents.All);
 
 		Ipc = CreateService();
 		Ipc.Start();
@@ -164,7 +164,7 @@ public sealed class SamplePluginTests : IpcTestBase
 
 	#region Helpers
 
-	private WebPage Interface => Pages.Pages.Single(p => p.Options.Folder != null);
+	private PluginWebContent Interface => WebContents.All.Single(p => p.Options.Folder != null);
 	private float _lastClickY;
 
 	private void Load() => _sample = new SamplePlugin(Dalamud.CreatePluginInterface(_sampleName, "Browsingway Sample", DevPaths.SampleDir), Dalamud.Services.Framework,
@@ -199,9 +199,9 @@ public sealed class SamplePluginTests : IpcTestBase
 	/// </summary>
 	private void UseLocalWebsite()
 	{
-		WaitUntil(() => Pages.Pages.Any(p => p.Options.Url != null), "the website is created");
-		WebPage page = Pages.Pages.Single(p => p.Options.Url != null);
-		Pages.Update(page, page.Options with { Url = Server.Url("/website") });
+		WaitUntil(() => WebContents.All.Any(p => p.Options.Url != null), "the website is created");
+		PluginWebContent webContent = WebContents.All.Single(p => p.Options.Url != null);
+		WebContents.Update(webContent, webContent.Options with { Url = Server.Url("/website") });
 	}
 
 	private string? ClicksInPage() => GetInPage("document.getElementById('clicks')?.textContent");
@@ -214,11 +214,11 @@ public sealed class SamplePluginTests : IpcTestBase
 			if (data["message"] is JsonObject message && message["test"] is { } value) result = value.ToString();
 		}
 
-		WebPage page = Interface;
-		page.EventRaised += OnEvent;
-		page.ExecuteJs($"browsingway.postMessage({{ test: String({js}) }})");
+		PluginWebContent webContent = Interface;
+		webContent.EventRaised += OnEvent;
+		webContent.ExecuteJs($"browsingway.postMessage({{ test: String({js}) }})");
 		Run(0.1);
-		page.EventRaised -= OnEvent;
+		webContent.EventRaised -= OnEvent;
 		return result;
 	}
 
@@ -266,7 +266,7 @@ public sealed class SamplePluginTests : IpcTestBase
 	protected override void Draw()
 	{
 		Fake.Raise(Dalamud.UiBuilder, "Draw");
-		DrawPageWindows();
+		DrawWebContentWindows();
 	}
 
 	#endregion

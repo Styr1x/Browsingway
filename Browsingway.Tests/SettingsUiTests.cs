@@ -1,6 +1,9 @@
+using Browsingway.Dev.Support;
 using Browsingway.Services;
+using Browsingway.Services.PluginIpc;
 using Browsingway.UI.Windows.SettingsTabs;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Windowing;
 using System.Numerics;
 
 namespace Browsingway.Tests;
@@ -9,15 +12,32 @@ namespace Browsingway.Tests;
 /// Draws the settings with a real ImGui context, but without a renderer.
 /// </summary>
 [Collection(UiCollection.Name)]
-public class SettingsUiTests
+public sealed class SettingsUiTests : IDisposable
 {
+	private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("BrowsingwayTests");
+	private readonly RenderProcessManager _renderProcess;
+	private readonly GameEnvTracker _environment;
+	private readonly OverlayManager _overlays;
 	private readonly Configuration _config = new() { Version = 1, Overlays = { new OverlayConfiguration { Name = "Overlay" } } };
 	private readonly OverlaySettingsTab _tab;
 
 	// The fixture creates the ImGui context
-	public SettingsUiTests(RendererFixture _)
+	public SettingsUiTests(RendererFixture fixture)
 	{
-		_tab = new OverlaySettingsTab(_config, null!, () => false, null);
+		ServiceContainer services = fixture.Dalamud.Services;
+		_renderProcess = new RenderProcessManager(services, Random.Shared.Next(), _directory.FullName, _directory.FullName,
+			new DependencyManager(services, DevPaths.PluginDir, DevPaths.InstalledConfigDir), 0);
+		_environment = new GameEnvTracker(services, new ActManager(services));
+		_overlays = new OverlayManager(services, _renderProcess, _directory.FullName, new WindowSystem("Settings"), _environment, new AllowedSites(_config, () => { }));
+		_tab = new OverlaySettingsTab(_config, _overlays, () => false, null);
+	}
+
+	public void Dispose()
+	{
+		_overlays.Dispose();
+		_environment.Dispose();
+		_renderProcess.Dispose();
+		_directory.Delete(true);
 	}
 
 	[Fact]
@@ -49,7 +69,7 @@ public class SettingsUiTests
 	[Fact]
 	public void GeneralTabStaysCleanWhenDrawn()
 	{
-		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }));
+		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }), _ => true);
 		for (int i = 0; i < 3; i++) Frame(general.Draw);
 
 		Assert.False(general.IsDirty());
@@ -59,7 +79,7 @@ public class SettingsUiTests
 	public void EnablingChatLinksNeedsAConfirmation()
 	{
 		_config.OpenLinksFromChat = false;
-		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }));
+		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }), _ => true);
 
 		ClickChatLinks(general);
 		ImGuiWindowPtr warning = ImGuiP.FindWindowByName("Open links from chat?");

@@ -1,4 +1,4 @@
-namespace Browsingway.Services;
+namespace Browsingway.Services.PluginIpc;
 
 internal enum PermissionState
 {
@@ -22,7 +22,7 @@ internal sealed class PluginPermissions(Configuration config, Action saveConfig)
 	private readonly List<CallingPlugin> _questions = [];
 	private readonly HashSet<string> _dismissed = [];
 
-	/// <summary>A plugin got its (new) answer.</summary>
+	/// <summary>A plugin got its (new) answer, or the answer was removed.</summary>
 	public event Action<string>? Changed;
 
 	/// <summary>There is a new question for the user.</summary>
@@ -97,6 +97,20 @@ internal sealed class PluginPermissions(Configuration config, Action saveConfig)
 		Withdraw(plugin.InternalName);
 		saveConfig();
 		Changed?.Invoke(plugin.InternalName);
+	}
+
+	/// <summary>
+	/// Forgets the answer, the plugin has to ask again.
+	/// </summary>
+	public void Remove(string internalName)
+	{
+		lock (_lock)
+		{
+			if (config.PluginPermissions.RemoveAll(p => p.InternalName == internalName) == 0) return;
+		}
+
+		saveConfig();
+		Changed?.Invoke(internalName);
 	}
 
 	private PluginPermission? Find(string internalName) => config.PluginPermissions.Find(p => p.InternalName == internalName);

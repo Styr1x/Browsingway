@@ -7,7 +7,7 @@ namespace Browsingway.Common;
 /// <summary>
 /// Rules for the list of allowed sites. A site is a host name and includes its subdomains.
 /// </summary>
-public static class SiteFilter
+public static class UrlFilter
 {
 	/// <summary>
 	/// Gets the site of an address or of something a user typed, e.g. "https://www.example.com/page" or "example.com".

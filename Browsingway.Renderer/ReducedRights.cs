@@ -14,7 +14,8 @@ namespace Browsingway.Renderer;
 /// </summary>
 internal static unsafe class ReducedRights
 {
-	// Mandatory label: low integrity, processes below it can't write
+	// SDDL strings (Security Descriptor Definition Language), the text form of permissions in Windows:
+	// S: system part, ML mandatory label, OICI inherited by files and directories, NW no write from below, LW low integrity
 	private const string _lowIntegrity = "S:(ML;;NW;;;LW)";
 	private const string _lowIntegrityWithChildren = "S:(ML;OICI;NW;;;LW)";
 	private const uint _labelSecurityInformation = 0x10;

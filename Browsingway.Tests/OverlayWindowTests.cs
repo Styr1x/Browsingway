@@ -8,6 +8,8 @@ namespace Browsingway.Tests;
 
 public sealed class OverlayWindowTests(RendererFixture fixture) : UiTest(fixture)
 {
+	private bool _isPlacedByImGui; // like in the game, otherwise at a fixed position
+
 	protected override Vector2 ContentPos => new(100, 100);
 
 	[RendererFact]
@@ -126,6 +128,43 @@ public sealed class OverlayWindowTests(RendererFixture fixture) : UiTest(fixture
 		}
 	}
 
+	/// <summary>
+	/// For the preview in the settings.
+	/// </summary>
+	[RendererFact]
+	public void PositionOfTheWindowIsKnown()
+	{
+		_isPlacedByImGui = true;
+		OverlayConfiguration overlay = new() { Name = "System" };
+		Overlays.AddOrUpdateOverlay(overlay);
+		Vector2 screen = ImGui.GetMainViewport().Size;
+		(Vector2, Vector2) expected = (new Vector2(60, 60) / screen * 100, new Vector2(640, 480) / screen * 100);
+		Assert.Equal(expected, Overlays.GetBounds(overlay.Guid));
+
+		Run(0.05);
+
+		Assert.Equal(expected, Overlays.GetBounds(overlay.Guid));
+	}
+
+	[RendererFact]
+	public void SavedPositionIsKnownBeforeTheWindowWasVisible()
+	{
+		_isPlacedByImGui = true;
+		OverlayConfiguration overlay = new() { Name = "System", BaseVisibility = BaseVisibility.Disabled };
+		ImGui.LoadIniSettingsFromMemory($"[Window][###{overlay.Guid}]\nPos=200,100\nSize=300,150\nCollapsed=0\n\n");
+		Overlays.AddOrUpdateOverlay(overlay);
+		Run(0.05);
+
+		Vector2 screen = ImGui.GetMainViewport().Size;
+		(Vector2, Vector2) expected = (new Vector2(200, 100) / screen * 100, new Vector2(300, 150) / screen * 100);
+		Assert.Equal(expected, Overlays.GetBounds(overlay.Guid));
+
+		overlay.BaseVisibility = BaseVisibility.Visible;
+		Overlays.AddOrUpdateOverlay(overlay);
+		Run(0.05);
+		Assert.Equal(expected, Overlays.GetBounds(overlay.Guid));
+	}
+
 	[RendererFact]
 	public void CustomJsRunsOncePerPage()
 	{
@@ -164,8 +203,16 @@ public sealed class OverlayWindowTests(RendererFixture fixture) : UiTest(fixture
 			if (!window.DrawConditions()) continue;
 
 			window.PreDraw();
-			ImGui.SetNextWindowPos(ContentPos);
-			ImGui.SetNextWindowSize(new Vector2(640, 480));
+			if (_isPlacedByImGui)
+			{
+				ImGui.SetNextWindowSize(window.Size!.Value, window.SizeCondition);
+			}
+			else
+			{
+				ImGui.SetNextWindowPos(ContentPos);
+				ImGui.SetNextWindowSize(new Vector2(640, 480));
+			}
+
 			if (ImGui.Begin(window.WindowName, window.Flags)) window.Draw();
 			ImGui.End();
 			window.PostDraw();

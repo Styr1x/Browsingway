@@ -4,10 +4,10 @@ using System.Threading.Tasks;
 
 namespace Browsingway.Common;
 
-public class RendererRpc(string name) : IpcBase(name)
+public class RendererRpc(string name) : RpcBase(name)
 {
 	// Declarative state sync
-	public event Action<SyncOverlaysMessage>? SyncOverlays;
+	public event Action<SyncWebContentsMessage>? SyncWebContents;
 
 	// Imperative actions (user-triggered, not state)
 	public event Action<NavigateMessage>? Navigate;
@@ -17,7 +17,7 @@ public class RendererRpc(string name) : IpcBase(name)
 	public event Action<GoBackMessage>? GoBack;
 	public event Action<GoForwardMessage>? GoForward;
 	public event Action<ReloadMessage>? Reload;
-	public event Action<PageContentMessage>? PageContent;
+	public event Action<PluginContentMessage>? PluginContent;
 	public event Action<ExecuteJsMessage>? ExecuteJs;
 	public event Action<InsertTextMessage>? InsertText;
 
@@ -47,9 +47,9 @@ public class RendererRpc(string name) : IpcBase(name)
 		await SendCall(new RpcCall() { Favicon = new FaviconMessage() { Guid = id.ToByteArray(), Size = size, Pixels = pixels } });
 	}
 
-	public async Task PageEvent(Guid id, string json)
+	public async Task WebContentEvent(Guid id, string json)
 	{
-		await SendCall(new RpcCall() { PageEvent = new PageEventMessage() { Guid = id.ToByteArray(), Json = json } });
+		await SendCall(new RpcCall() { WebContentEvent = new WebContentEventMessage() { Guid = id.ToByteArray(), Json = json } });
 	}
 
 	public async Task NavigationBlocked(Guid id, string url)
@@ -66,8 +66,8 @@ public class RendererRpc(string name) : IpcBase(name)
 	{
 		switch (call)
 		{
-			case { SyncOverlays: not null }:
-				SyncOverlays?.Invoke(call.SyncOverlays);
+			case { SyncWebContents: not null }:
+				SyncWebContents?.Invoke(call.SyncWebContents);
 				break;
 			case { Navigate: not null }:
 				Navigate?.Invoke(call.Navigate);
@@ -90,8 +90,8 @@ public class RendererRpc(string name) : IpcBase(name)
 			case { Reload: not null }:
 				Reload?.Invoke(call.Reload);
 				break;
-			case { PageContent: not null }:
-				PageContent?.Invoke(call.PageContent);
+			case { PluginContent: not null }:
+				PluginContent?.Invoke(call.PluginContent);
 				break;
 			case { ExecuteJs: not null }:
 				ExecuteJs?.Invoke(call.ExecuteJs);

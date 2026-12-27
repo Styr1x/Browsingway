@@ -11,19 +11,19 @@ using System.Text.Json.Nodes;
 using TerraFX.Interop.Windows;
 using Cursor = Browsingway.Common.Ipc.Cursor;
 
-namespace Browsingway.Services.Pages;
+namespace Browsingway.Services.PluginIpc;
 
 /// <summary>
-/// Result of <see cref="WebPage.Draw"/>.
+/// Result of <see cref="PluginWebContent.Draw"/>.
 /// </summary>
-internal readonly record struct PageDrawResult(bool IsDrawn, bool IsHovered, bool HasFocus);
+internal readonly record struct WebContentDrawResult(bool IsDrawn, bool IsHovered, bool HasFocus);
 
 /// <summary>
-/// A page that belongs to another plugin. It has no window: it is either drawn into the current ImGui window, or used as a texture.
+/// Web content that belongs to another plugin. It is either drawn into the current ImGui window, used as a texture, or shown in a window of ours.
 /// </summary>
-internal sealed class WebPage
+internal sealed class PluginWebContent
 {
-	/// <summary>A page that is not used for this long doesn't get painted anymore.</summary>
+	/// <summary>It doesn't get painted anymore if it is not used for this long.</summary>
 	private static readonly TimeSpan _unusedAfter = TimeSpan.FromSeconds(0.5);
 
 	/// <summary>Maximum width and height in pixels.</summary>
@@ -35,7 +35,7 @@ internal sealed class WebPage
 	private readonly ServiceContainer _services;
 	private readonly RenderProcessManager _renderProcessManager;
 	private readonly Action _requestSync;
-	private readonly PageInput _input;
+	private readonly WebContentInput _input;
 	private readonly Queue<(int Frame, ImGuiSharedTexture Texture)> _oldTextures = [];
 
 	private ImGuiSharedTexture? _texture;
@@ -44,12 +44,12 @@ internal sealed class WebPage
 	private long? _lastUse;
 	private int? _contentSentTo; // number of the renderer that has the current content
 
-	public WebPage(ServiceContainer services, RenderProcessManager renderProcessManager, string owner, WebPageOptions options, Action requestSync)
+	public PluginWebContent(ServiceContainer services, RenderProcessManager renderProcessManager, string owner, PluginWebContentOptions options, Action requestSync)
 	{
 		_services = services;
 		_renderProcessManager = renderProcessManager;
 		_requestSync = requestSync;
-		_input = new PageInput(services, renderProcessManager);
+		_input = new WebContentInput(services, renderProcessManager);
 		Owner = owner;
 		Options = options;
 	}
@@ -59,10 +59,10 @@ internal sealed class WebPage
 	/// <summary>Internal name of the plugin.</summary>
 	public string Owner { get; }
 
-	public WebPageOptions Options { get; private set; }
+	public PluginWebContentOptions Options { get; private set; }
 
-	/// <summary>Set if the page is shown in a window of Browsingway.</summary>
-	public PageWindow? Window { get; private set; }
+	/// <summary>Set if it is shown in a window of Browsingway.</summary>
+	public PluginWebContentWindow? Window { get; private set; }
 
 	private bool IsWindowVisible => Window?.ComputedVisibility == BaseVisibility.Visible;
 
@@ -76,7 +76,7 @@ internal sealed class WebPage
 
 	#region Changes
 
-	public void Update(WebPageOptions options)
+	public void Update(PluginWebContentOptions options)
 	{
 		if (options == Options)
 		{
@@ -94,9 +94,9 @@ internal sealed class WebPage
 	}
 
 	/// <summary>
-	/// Sets the window that shows the page as well, or removes it. The caller has to dispose the old one.
+	/// Sets the window that shows it as well, or removes it. The caller has to dispose the old one.
 	/// </summary>
-	public void SetWindow(PageWindow? window)
+	public void SetWindow(PluginWebContentWindow? window)
 	{
 		Window = window;
 		if (window == null) return;
@@ -148,12 +148,12 @@ internal sealed class WebPage
 	#region Drawing
 
 	/// <summary>
-	/// Draws the page at the cursor of the current ImGui window.
+	/// Draws it at the cursor of the current ImGui window.
 	/// </summary>
-	/// <param name="size">Size in pixels, the page is resized to it unless its window is visible.</param>
+	/// <param name="size">Size in pixels, it is resized to that unless its window is visible.</param>
 	/// <param name="opacity">0 to 1.</param>
 	/// <param name="hasInput">Whether mouse and keyboard are forwarded.</param>
-	public PageDrawResult Draw(Vector2 size, float opacity, bool hasInput)
+	public WebContentDrawResult Draw(Vector2 size, float opacity, bool hasInput)
 	{
 		size = Vector2.Clamp(size, Vector2.One, new Vector2(MaxSize));
 		if (!IsWindowVisible) Resize(size);
@@ -195,7 +195,7 @@ internal sealed class WebPage
 			}
 		}
 
-		return new PageDrawResult(_texture != null, isHovered, hasInput && _input.HasFocus);
+		return new WebContentDrawResult(_texture != null, isHovered, hasInput && _input.HasFocus);
 	}
 
 	/// <summary>
@@ -219,7 +219,7 @@ internal sealed class WebPage
 
 	#endregion
 
-	#region Input for pages that are used as a texture
+	#region Input if it is used as a texture
 
 	/// <param name="position">Position in pixels of the texture.</param>
 	public void SendMouse(Vector2 position, MouseButton down = MouseButton.None, MouseButton up = MouseButton.None, MouseButton doubleClicked = MouseButton.None,
@@ -255,24 +255,24 @@ internal sealed class WebPage
 	#region Renderer
 
 	/// <summary>
-	/// Gets the state for the renderer. Sends the content first if it is new, it has to be there when the page is created.
+	/// Gets the state for the renderer. Sends the content first if it is new, it has to be there when the renderer creates it.
 	/// </summary>
 	/// <param name="renderer">Changes with every start of the renderer, a new one doesn't have the content yet.</param>
-	public OverlayState GetState(int renderer)
+	public WebContentState GetState(int renderer)
 	{
 		if (_contentSentTo != renderer && (Options.Html != null || Options.Folder != null))
 		{
-			Send(_renderProcessManager.Rpc?.SetPageContent(Id, Options.Html, Options.Folder));
+			Send(_renderProcessManager.Rpc?.SetPluginContent(Id, Options.Html, Options.Folder));
 			_contentSentTo = renderer;
 		}
 
 		_wasPaused = IsPaused;
-		return new OverlayState
+		return new WebContentState
 		{
 			Guid = Id.ToByteArray(),
 			// Name of the storage. The dot avoids conflicts with overlays, they use their name.
 			Id = $".plugin-{Owner}",
-			Url = Options.Url ?? PageContent.Address,
+			Url = Options.Url ?? PluginContentConstants.Address,
 			Width = Options.Width,
 			Height = Options.Height,
 			Framerate = Options.Framerate,
@@ -280,7 +280,7 @@ internal sealed class WebPage
 			Muted = Options.Muted,
 			CustomCss = Options.Css,
 			CustomJs = Options.Js,
-			Kind = PageKind.Plugin,
+			Kind = WebContentKind.Plugin,
 			Transparent = Options.Transparent,
 			Paused = _wasPaused
 		};
@@ -311,8 +311,8 @@ internal sealed class WebPage
 		}
 		catch (Exception e)
 		{
-			// Keep using the old one, the page was probably resized again
-			_services.PluginLog.Warning(e, "Failed to create texture for a page");
+			// Keep using the old one, it was probably resized again
+			_services.PluginLog.Warning(e, "Failed to create the texture of a web content");
 			return;
 		}
 
@@ -332,7 +332,7 @@ internal sealed class WebPage
 	public void RaiseEvent(JsonObject data) => EventRaised?.Invoke(data);
 
 	/// <summary>
-	/// The page is removed. Returns the textures, they have to be disposed later.
+	/// It is removed. Returns the textures, they have to be disposed later.
 	/// </summary>
 	public IEnumerable<(int Frame, ImGuiSharedTexture Texture)> Close()
 	{

@@ -1,6 +1,6 @@
 using Browsingway.Dev.Support;
 using Browsingway.Services;
-using Browsingway.Services.Pages;
+using Browsingway.Services.PluginIpc;
 using Browsingway.UI.Windows;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin;
@@ -12,24 +12,24 @@ namespace Browsingway.Tests;
 /// <summary>
 /// Uses the IPC functions the way another plugin does.
 /// </summary>
-public abstract class IpcTestBase : UiTest
+public abstract class PluginIpcTestBase : UiTest
 {
 	protected const string PluginName = "Test.Plugin";
 
 	private readonly IDalamudPluginInterface _plugin;
 
-	protected IpcTestBase(RendererFixture fixture) : base(fixture)
+	protected PluginIpcTestBase(RendererFixture fixture) : base(fixture)
 	{
 		_plugin = Dalamud.CreatePluginInterface(PluginName, "Test Plugin");
 		Permissions = new PluginPermissions(Config, () => PermissionSaves++);
-		Pages = new WebPageManager(Dalamud.Services, fixture.RenderProcess, Overlays, WindowSystem, DevPaths.PluginDir,
+		WebContents = new PluginWebContentManager(Dalamud.Services, fixture.RenderProcess, Overlays, WindowSystem, DevPaths.PluginDir,
 			plugin => Permissions.Get(plugin) == PermissionState.Granted);
 		Ipc = CreateService();
 	}
 
 	private protected PluginPermissions Permissions { get; }
-	private protected WebPageManager Pages { get; }
-	private protected IpcService Ipc { get; set; }
+	private protected PluginWebContentManager WebContents { get; }
+	private protected PluginIpcService Ipc { get; set; }
 	private protected List<(OverlayConfiguration Overlay, string Plugin)> Suggestions { get; } = [];
 	protected int PermissionSaves { get; private set; }
 
@@ -39,12 +39,12 @@ public abstract class IpcTestBase : UiTest
 	protected Vector2 DrawPos { get; private set; }
 	protected override Vector2 ContentPos => DrawPos;
 
-	private protected IpcService CreateService() => new(Dalamud.Services, Pages, Permissions, (overlay, plugin) => Suggestions.Add((overlay, plugin)));
+	private protected PluginIpcService CreateService() => new(Dalamud.Services, WebContents, Permissions, (overlay, plugin) => Suggestions.Add((overlay, plugin)));
 
 	protected override void DisposeWindow()
 	{
 		Ipc.Dispose();
-		Pages.Dispose();
+		WebContents.Dispose();
 	}
 
 	private protected void Allow() => Permissions.Set(new CallingPlugin(PluginName, "Test Plugin"), true);
@@ -63,7 +63,7 @@ public abstract class IpcTestBase : UiTest
 		return answer;
 	}
 
-	protected string CreatePage(string json) => Succeed("Page.Create", json)["page"]!.ToString();
+	protected string CreateWebContent(string json) => Succeed("WebContent.Create", json)["webContent"]!.ToString();
 
 	protected List<JsonObject> Listen(string channel)
 	{
@@ -86,13 +86,13 @@ public abstract class IpcTestBase : UiTest
 		DrawPos = ImGui.GetCursorScreenPos();
 		DrawContent?.Invoke();
 		ImGui.End();
-		DrawPageWindows();
+		DrawWebContentWindows();
 	}
 
-	protected void DrawPageWindows()
+	protected void DrawWebContentWindows()
 	{
 		// Dalamud's window system needs services of a running game, this is the relevant part of it
-		foreach (PageWindow window in WindowSystem.Windows.OfType<PageWindow>().ToArray())
+		foreach (PluginWebContentWindow window in WindowSystem.Windows.OfType<PluginWebContentWindow>().ToArray())
 		{
 			if (!window.DrawConditions()) continue;
 

@@ -17,7 +17,6 @@ internal sealed class OverlayManager : IDisposable
 
 	private readonly Dictionary<Guid, OverlayWindow> _overlays = [];
 	private readonly Dictionary<Guid, OverlayConfiguration> _activeConfigs = [];
-	private readonly HashSet<Guid> _ephemeralOverlays = [];
 	private readonly Dictionary<Guid, string?> _browserTabs = []; // with the address of the overlay they belong to
 	private readonly HashSet<Guid> _pausedTabs = [];
 	private readonly ServiceContainer _services;
@@ -28,9 +27,9 @@ internal sealed class OverlayManager : IDisposable
 	private readonly AllowedSites _allowedSites;
 
 	/// <summary>
-	/// Adds the pages of other plugins to every sync.
+	/// Adds the web contents of other plugins to every sync.
 	/// </summary>
-	public Func<IEnumerable<OverlayState>>? GetPageStates { get; set; }
+	public Func<IEnumerable<WebContentState>>? GetPluginWebContentStates { get; set; }
 
 	/// <summary>Changes are waiting to be sent to the renderer.</summary>
 	internal bool IsSyncPending => _syncPending;
@@ -80,7 +79,6 @@ internal sealed class OverlayManager : IDisposable
 		}
 		_overlays.Clear();
 		_activeConfigs.Clear();
-		_ephemeralOverlays.Clear();
 		_browserTabs.Clear();
 		_pausedTabs.Clear();
 	}
@@ -124,7 +122,7 @@ internal sealed class OverlayManager : IDisposable
 	{
 		if (_renderProcessManager.Rpc == null) return;
 
-		var states = new List<OverlayState>();
+		var states = new List<WebContentState>();
 		foreach (var (guid, overlay) in _overlays)
 		{
 			// Disabled = browser should not exist in renderer
@@ -139,7 +137,7 @@ internal sealed class OverlayManager : IDisposable
 			if (size == null && !isBrowserTab && overlay.ComputedVisibility == BaseVisibility.Hidden) size = overlay.EstimateContentSize();
 			if (size == null) continue;
 
-			states.Add(new OverlayState
+			states.Add(new WebContentState
 			{
 				Guid = guid.ToByteArray(),
 				Id = config.StorageName,
@@ -151,19 +149,19 @@ internal sealed class OverlayManager : IDisposable
 				Muted = config.Muted,
 				CustomCss = config.CustomCss ?? "",
 				CustomJs = config.CustomJs ?? "",
-				Kind = isBrowserTab ? PageKind.BrowserTab : PageKind.Overlay,
+				Kind = isBrowserTab ? WebContentKind.BrowserTab : WebContentKind.Overlay,
 				Transparent = !isBrowserTab,
 				Paused = _pausedTabs.Contains(guid),
 				OverlayUrl = overlayUrl
 			});
 		}
 
-		if (GetPageStates != null)
+		if (GetPluginWebContentStates != null)
 		{
-			states.AddRange(GetPageStates());
+			states.AddRange(GetPluginWebContentStates());
 		}
 
-		_renderProcessManager.Rpc.SyncOverlays(states, _allowedSites.GetRestriction()).FireAndForget(_services.PluginLog);
+		_renderProcessManager.Rpc.SyncWebContents(states, _allowedSites.GetRestriction()).FireAndForget(_services.PluginLog);
 	}
 
 	#endregion
@@ -231,8 +229,14 @@ internal sealed class OverlayManager : IDisposable
 
 	internal IReadOnlyDictionary<Guid, OverlayConfiguration> ActiveConfigs => _activeConfigs;
 
+	/// <summary>
+	/// Gets where an overlay is on the screen, or where it is going to appear. In percent of the game.
+	/// </summary>
+	public (System.Numerics.Vector2 Position, System.Numerics.Vector2 Size) GetBounds(Guid guid) =>
+		_overlays.GetValueOrDefault(guid)?.Bounds ?? OverlayWindow.GetExpectedBounds(guid);
+
 	// Without the tabs of the browser window
-	private IEnumerable<OverlayWindow> ConfiguredOverlays => _overlays.Where(o => !_ephemeralOverlays.Contains(o.Key)).Select(o => o.Value);
+	private IEnumerable<OverlayWindow> ConfiguredOverlays => _overlays.Where(o => !_browserTabs.ContainsKey(o.Key)).Select(o => o.Value);
 
 	public int GetOverlayCount() => ConfiguredOverlays.Count();
 
@@ -326,47 +330,25 @@ internal sealed class OverlayManager : IDisposable
 		}
 	}
 
-	#region Ephemeral Overlays
-
-	public Guid AddEphemeralOverlay(OverlayConfiguration config)
-	{
-		// Ensure unique GUID
-		if (_overlays.ContainsKey(config.Guid))
-		{
-			config.Guid = Guid.NewGuid();
-		}
-
-		CreateOverlay(config);
-		_activeConfigs[config.Guid] = config;
-		_ephemeralOverlays.Add(config.Guid);
-		return config.Guid;
-	}
-
-	public void RemoveEphemeralOverlay(Guid guid)
-	{
-		if (_ephemeralOverlays.Contains(guid))
-		{
-			RemoveOverlay(guid);
-			_ephemeralOverlays.Remove(guid);
-		}
-	}
+	#region Browser tabs
 
 	/// <summary>
-	/// Adds an ephemeral overlay that is displayed as a tab of the browser window.
+	/// Adds a tab of the browser window. It works like an overlay without a window, but is not part of the settings.
 	/// </summary>
 	/// <param name="overlayUrl">Address of the overlay if the tab uses its storage.</param>
 	public Guid AddBrowserTab(OverlayConfiguration config, string? overlayUrl)
 	{
-		Guid guid = AddEphemeralOverlay(config);
-		_browserTabs.Add(guid, overlayUrl);
-		return guid;
+		_browserTabs.Add(config.Guid, overlayUrl);
+		_activeConfigs[config.Guid] = config;
+		CreateOverlay(config);
+		return config.Guid;
 	}
 
 	public void RemoveBrowserTab(Guid guid)
 	{
 		_browserTabs.Remove(guid);
 		_pausedTabs.Remove(guid);
-		RemoveEphemeralOverlay(guid);
+		RemoveOverlay(guid);
 	}
 
 	/// <summary>
@@ -388,10 +370,6 @@ internal sealed class OverlayManager : IDisposable
 			RequestSync();
 	}
 
-	public bool IsEphemeral(Guid guid) => _ephemeralOverlays.Contains(guid);
-
-	public IReadOnlyCollection<Guid> GetEphemeralGuids() => _ephemeralOverlays;
-
 	#endregion
 
 	public void ReloadAllFromConfig(Configuration config, bool actAvailable)
@@ -410,9 +388,9 @@ internal sealed class OverlayManager : IDisposable
 		}
 
 		// Remove overlays that are no longer in config
-		// Preserve ephemeral overlays - they are not managed by config
+		// Preserve browser tabs - they are not managed by config
 		var toRemove = _overlays.Keys
-			.Where(guid => !configuredOverlays.Contains(guid) && !_ephemeralOverlays.Contains(guid))
+			.Where(guid => !configuredOverlays.Contains(guid) && !_browserTabs.ContainsKey(guid))
 			.ToList();
 		foreach (var guid in toRemove)
 		{

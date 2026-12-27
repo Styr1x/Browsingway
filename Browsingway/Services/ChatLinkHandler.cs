@@ -16,7 +16,7 @@ internal sealed partial class ChatLinkHandler : IDisposable
 	private readonly ServiceContainer _services;
 	private readonly Configuration _config;
 	private readonly Action<string> _openUrl;
-	private readonly DalamudLinkPayload _link;
+	private DalamudLinkPayload? _link; // null while the option is off
 
 	// Only ASCII: ends the address before Japanese text or symbols of the game, and lookalike characters are not linked
 	[GeneratedRegex("""(?<![A-Za-z0-9@./_-])(?:https?://|www\.)[A-Za-z0-9][A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*""", RegexOptions.IgnoreCase)]
@@ -28,6 +28,22 @@ internal sealed partial class ChatLinkHandler : IDisposable
 		_config = config;
 		_openUrl = openUrl;
 
+		ApplyConfig();
+	}
+
+	/// <summary>
+	/// Only listens to the chat if the option is on. Has to be called after the settings were changed.
+	/// </summary>
+	public void ApplyConfig()
+	{
+		if (!_config.OpenLinksFromChat)
+		{
+			Dispose();
+			return;
+		}
+
+		if (_link != null) return;
+
 		_link = _services.Chat.AddChatLinkHandler(_linkCommandId, OnLinkClicked);
 
 		// Comes after ChatMessage, other plugins may still filter or translate the message there
@@ -36,19 +52,16 @@ internal sealed partial class ChatLinkHandler : IDisposable
 
 	public void Dispose()
 	{
+		if (_link == null) return;
+
+		_link = null;
 		_services.Chat.CheckMessageHandled -= OnMessage;
 		_services.Chat.RemoveChatLinkHandler(_linkCommandId);
 	}
 
 	private void OnMessage(IHandleableChatMessage message)
 	{
-		if (!_config.OpenLinksFromChat)
-		{
-			return;
-		}
-
-		SeString? linked = AddLinks(message.Message, _link);
-		if (linked != null)
+		if (_link != null && AddLinks(message.Message, _link) is { } linked)
 		{
 			message.Message = linked;
 		}

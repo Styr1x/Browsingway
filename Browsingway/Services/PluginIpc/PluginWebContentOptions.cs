@@ -1,10 +1,10 @@
-namespace Browsingway.Services.Pages;
+namespace Browsingway.Services.PluginIpc;
 
 /// <summary>
-/// Options of a page, see Page.Create in IPC_API.md. Exactly one of <see cref="Url"/>, <see cref="Html"/> and
+/// Options of a web content, see WebContent.Create in IPC_API.md. Exactly one of <see cref="Url"/>, <see cref="Html"/> and
 /// <see cref="Folder"/> has to be set.
 /// </summary>
-internal sealed record WebPageOptions
+internal sealed record PluginWebContentOptions
 {
 	public string? Url { get; init; }
 	public string? Html { get; init; }
@@ -21,8 +21,8 @@ internal sealed record WebPageOptions
 	public string Css { get; init; } = "";
 	public string Js { get; init; } = "";
 
-	/// <summary>Shows the page in a window of Browsingway.</summary>
-	public WebPageWindowOptions? Window { get; init; }
+	/// <summary>Shows it in a window of Browsingway.</summary>
+	public PluginWebContentWindowOptions? Window { get; init; }
 }
 
 internal enum WindowPlacement
@@ -35,7 +35,7 @@ internal enum WindowPlacement
 /// <summary>
 /// See the window option in IPC_API.md.
 /// </summary>
-internal sealed record WebPageWindowOptions
+internal sealed record PluginWebContentWindowOptions
 {
 	public WindowPlacement Placement { get; init; }
 	public ScreenPositionMode Anchor { get; init; } = ScreenPositionMode.Center;

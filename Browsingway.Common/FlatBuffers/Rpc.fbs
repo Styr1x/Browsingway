@@ -7,7 +7,7 @@ namespace Browsingway.Common.Ipc;
 
 table RpcCall(fs_serializer) {
     // Plugin -> Renderer (Declarative state sync)
-    SyncOverlays: SyncOverlaysMessage;
+    SyncWebContents: SyncWebContentsMessage;
 
     // Plugin -> Renderer (Imperative actions)
     Navigate: NavigateMessage;
@@ -26,10 +26,10 @@ table RpcCall(fs_serializer) {
     OpenTab: OpenTabMessage;
     Favicon: FaviconMessage;
     NavigationBlocked: NavigationBlockedMessage;
-    PageEvent: PageEventMessage;
+    WebContentEvent: WebContentEventMessage;
 
-    // Plugin -> Renderer, pages of other plugins
-    PageContent: PageContentMessage;
+    // Plugin -> Renderer, web contents of other plugins
+    PluginContent: PluginContentMessage;
     ExecuteJs: ExecuteJsMessage;
     InsertText: InsertTextMessage;
 }

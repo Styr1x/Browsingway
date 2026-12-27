@@ -42,7 +42,7 @@ public sealed class Plugin : IDalamudPlugin
 		_commands.RemoveHandler(_command);
 		_windowSystem.RemoveAllWindows();
 
-		// Browsingway removes all pages on its own as soon as the plugin is unloaded
+		// Browsingway removes all web contents on its own as soon as the plugin is unloaded
 		_client.Dispose();
 	}
 

@@ -33,7 +33,7 @@ internal sealed class AllowedSites
 		}
 
 		// The user has chosen the start page as well
-		string? startPage = SiteFilter.GetSite(_config.BrowserStartPage);
+		string? startPage = UrlFilter.GetSite(_config.BrowserStartPage);
 		return [.. _config.AllowedSites, .. _allowedUntilRestart, .. startPage != null ? [startPage] : Array.Empty<string>()];
 	}
 

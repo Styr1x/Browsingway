@@ -96,9 +96,12 @@ public sealed class ChatLinkTests : IDisposable
 	public void SettingTurnsItOffImmediately()
 	{
 		_config.OpenLinksFromChat = false;
+		_handler.ApplyConfig();
 		Assert.Empty(FakeDalamud.GetLinks(_dalamud.ReceiveChatMessage(Text("https://example.com"))));
 
 		_config.OpenLinksFromChat = true;
+		_handler.ApplyConfig();
+		_handler.ApplyConfig();
 		Assert.Single(FakeDalamud.GetLinks(_dalamud.ReceiveChatMessage(Text("https://example.com"))));
 	}
 

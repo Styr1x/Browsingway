@@ -63,7 +63,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 	private readonly List<BrowserTab> _tabs = [];
 	private int _activeTabIndex = -1;
 	private BrowserTab? _tabToSelect; // selected programmatically, ImGui follows with the next frame
-	private readonly PageInput _input;
+	private readonly WebContentInput _input;
 	private bool _expandRequested;
 	private bool _urlBarFocused;
 	private int _urlBarFocusFrames;
@@ -84,7 +84,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		_services = services;
 		_overlayManager = overlayManager;
 		_renderProcessManager = renderProcessManager;
-		_input = new PageInput(services, renderProcessManager);
+		_input = new WebContentInput(services, renderProcessManager);
 		_config = config;
 
 		_logoTexture = _services.TextureProvider.GetFromFile(Path.Combine(pluginDir, "icon.png"));
@@ -646,7 +646,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		ImGui.BeginGroup();
 		ImGui.PushTextWrapPos(ImGui.GetWindowWidth() - padding);
 
-		string? site = SiteFilter.GetSite(url);
+		string? site = UrlFilter.GetSite(url);
 		ImGui.TextColored(new Vector4(1f, 0.8f, 0f, 1f), site != null ? $"{site} is not an allowed site" : "This address is not allowed");
 		ImGui.Spacing();
 		ImGui.TextWrapped(url.Length > 300 ? url[..300] + "..." : url);
@@ -682,7 +682,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		}
 
 		tab.BlockedUrl = null;
-		string? site = SiteFilter.GetSite(url);
+		string? site = UrlFilter.GetSite(url);
 		if (site != null && choice is BlockedPageChoice.Allow or BlockedPageChoice.AllowUntilRestart)
 		{
 			if (choice == BlockedPageChoice.Allow)
@@ -746,7 +746,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 
 	internal void OpenTab(string url, string name, OverlayConfiguration? overlay = null, string? overlayUrl = null)
 	{
-		// Create ephemeral overlay with Hidden visibility (renders but doesn't display in its own window)
+		// Hidden: runs, but has no window on its own
 		OverlayConfiguration config = new()
 		{
 			Guid = Guid.NewGuid(),
@@ -1028,7 +1028,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 
 			// Settings of an overlay are useless without its storage. Other sites don't belong to the overlay.
 			OverlayConfiguration? overlay = tab != null ? tab.Overlay : _overlayManager.ActiveConfigs.GetValueOrDefault(guid);
-			if (overlay != null && SiteFilter.IsSameOrigin(msg.Url, msg.PageUrl))
+			if (overlay != null && UrlFilter.IsSameOrigin(msg.Url, msg.PageUrl))
 			{
 				OpenOverlayTab(msg.Url, overlay, tab?.OverlayUrl ?? msg.PageUrl);
 			}

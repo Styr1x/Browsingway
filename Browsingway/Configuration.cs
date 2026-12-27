@@ -142,7 +142,7 @@ internal sealed class Configuration : IPluginConfiguration
 	{
 		return !string.IsNullOrWhiteSpace(name)
 			&& name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
-			&& !name.StartsWith('.') // pages of plugins
+			&& !name.StartsWith('.') // web contents of plugins
 			&& !name.Equals(BrowserStorageName, StringComparison.OrdinalIgnoreCase);
 	}
 }

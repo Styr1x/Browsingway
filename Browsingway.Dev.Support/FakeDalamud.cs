@@ -25,6 +25,7 @@ internal sealed class FakeDalamud
 	private readonly ConcurrentQueue<Action> _frameworkQueue = new();
 	private readonly Dictionary<string, CommandInfo> _commands = [];
 	private readonly Dictionary<uint, Action<uint, SeString>> _linkHandlers = [];
+	private readonly List<IExposedPlugin> _installedPlugins = [];
 	private readonly IFramework _framework;
 	private int _livingTextures;
 	private int _frameworkThread = Environment.CurrentManagedThreadId;
@@ -55,6 +56,7 @@ internal sealed class FakeDalamud
 			PluginInterface = Fake.Create<IDalamudPluginInterface>(
 				("get_UiBuilder", _ => UiBuilder),
 				("get_AssemblyLocation", _ => new FileInfo(Path.Combine(DevPaths.PluginDir, "Browsingway.dll"))),
+				("get_InstalledPlugins", _ => _installedPlugins),
 				("GetPluginConfigDirectory", _ => ConfigDirectory),
 				("get_ConfigFile", _ => new FileInfo(Path.Combine(ConfigDirectory, "Browsingway.json"))),
 				("Create", _ => Services),
@@ -106,6 +108,7 @@ internal sealed class FakeDalamud
 			("get_UiBuilder", _ => UiBuilder),
 			("get_AssemblyLocation", _ => new FileInfo(Path.Combine(directory, $"{internalName}.dll"))));
 		Ipc.Attach(pluginInterface, internalName, name);
+		_installedPlugins.Add(Fake.Create<IExposedPlugin>(("get_InternalName", _ => internalName)));
 		return pluginInterface;
 	}
 

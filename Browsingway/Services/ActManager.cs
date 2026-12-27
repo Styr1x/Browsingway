@@ -32,7 +32,7 @@ internal sealed class ActManager
 		// Try IINACT IPC first
 		if (TryCheckIinactIpc()) return;
 
-		// Fall back to process detection on background thread
+		// ACT is a normal program, look for its process on a background thread
 		Task.Run(CheckProcesses);
 	}
 
@@ -52,20 +52,16 @@ internal sealed class ActManager
 
 	private void CheckProcesses()
 	{
-		bool found = IsActProcessRunning("Advanced Combat Tracker")
-		             || IsActProcessRunning("IINACT");
-		SetRunning(found);
+		SetRunning(IsActProcessRunning());
 	}
 
-	private static bool IsActProcessRunning(string processName)
+	private static bool IsActProcessRunning()
 	{
-		var proc = Process.GetProcessesByName(processName).FirstOrDefault();
+		var proc = Process.GetProcessesByName("Advanced Combat Tracker").FirstOrDefault();
 		if (proc is null) return false;
 
-		// Wait for process to initialize (5 seconds) or check window title for ACT
-		return processName == "Advanced Combat Tracker"
-			? proc.MainWindowTitle.Contains("Advanced Combat Tracker") || (DateTime.Now - proc.StartTime).TotalSeconds >= 5
-			: (DateTime.Now - proc.StartTime).TotalSeconds >= 5;
+		// Ready as soon as the main window is there. It may have another title, so don't wait forever.
+		return proc.MainWindowTitle.Contains("Advanced Combat Tracker") || (DateTime.Now - proc.StartTime).TotalSeconds >= 5;
 	}
 
 	private void SetRunning(bool running)

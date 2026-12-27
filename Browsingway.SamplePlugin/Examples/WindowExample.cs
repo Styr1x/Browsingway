@@ -4,7 +4,7 @@ using Dalamud.Bindings.ImGui;
 namespace Browsingway.SamplePlugin.Examples;
 
 /// <summary>
-/// Without any drawing: Browsingway shows the page in its own window, like the overlays of the user.
+/// Without any drawing: Browsingway shows it in its own window, like the overlays of the user.
 /// </summary>
 internal sealed class WindowExample(BrowsingwayClient client) : IExample
 {
@@ -16,8 +16,8 @@ internal sealed class WindowExample(BrowsingwayClient client) : IExample
 		This window belongs to Browsingway
 		""";
 
-	private readonly PageWindowOptions _window = new() { Visible = false, X = 100, Y = 650, Width = 420, Height = 140, Opacity = 100, Placement = PageWindowPlacement.Free };
-	private BrowsingwayPage? _page;
+	private readonly WebContentWindowOptions _window = new() { Visible = false, X = 100, Y = 650, Width = 420, Height = 140, Opacity = 100, Placement = WebContentWindowPlacement.Free };
+	private WebContent? _content;
 
 	public string Name => "Window";
 	public string Description => "Browsingway can also manage the window. The options are the same as for the overlays in its settings.";
@@ -27,7 +27,7 @@ internal sealed class WindowExample(BrowsingwayClient client) : IExample
 		bool isVisible = _window.Visible == true;
 		bool isLocked = _window.Locked == true;
 		bool isClickThrough = _window.ClickThrough == true;
-		bool isAnchored = _window.Placement == PageWindowPlacement.Anchored;
+		bool isAnchored = _window.Placement == WebContentWindowPlacement.Anchored;
 		float opacity = _window.Opacity ?? 100;
 
 		bool hasChanged = ImGui.Checkbox("Visible", ref isVisible);
@@ -40,8 +40,8 @@ internal sealed class WindowExample(BrowsingwayClient client) : IExample
 		if (hasMoved)
 		{
 			// Position and size are in percent of the screen if the window is anchored, otherwise in pixels
-			_window.Placement = isAnchored ? PageWindowPlacement.Anchored : PageWindowPlacement.Free;
-			_window.Anchor = PageWindowAnchor.Bottom;
+			_window.Placement = isAnchored ? WebContentWindowPlacement.Anchored : WebContentWindowPlacement.Free;
+			_window.Anchor = WebContentWindowAnchor.Bottom;
 			_window.X = isAnchored ? 0 : 100;
 			_window.Y = isAnchored ? 0 : 650;
 			_window.Width = isAnchored ? 30 : 420;
@@ -56,8 +56,8 @@ internal sealed class WindowExample(BrowsingwayClient client) : IExample
 			_window.Opacity = opacity;
 
 			// With a name the window appears at the same place the next time
-			_page ??= client.CreatePage(new PageOptions { Name = "Sample", Html = _html, Window = _window });
-			_page.Update(new PageOptions { Window = _window });
+			_content ??= client.CreateWebContent(new WebContentOptions { Name = "Sample", Html = _html, Window = _window });
+			_content.Update(new WebContentOptions { Window = _window });
 		}
 
 		ImGui.Separator();
@@ -68,7 +68,7 @@ internal sealed class WindowExample(BrowsingwayClient client) : IExample
 			{
 				Name = "Clock",
 				Url = "https://time.is",
-				Window = new PageWindowOptions { Placement = PageWindowPlacement.Anchored, Anchor = PageWindowAnchor.TopRight, Width = 25, Height = 25 },
+				Window = new WebContentWindowOptions { Placement = WebContentWindowPlacement.Anchored, Anchor = WebContentWindowAnchor.TopRight, Width = 25, Height = 25 },
 				VisibilityRules = [new OverlayVisibilityRule { Trigger = OverlayTrigger.InCombat, Action = OverlayAction.Hide }]
 			});
 		}

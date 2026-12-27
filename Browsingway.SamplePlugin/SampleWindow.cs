@@ -21,15 +21,15 @@ internal sealed class SampleWindow : Window
 	}
 
 	/// <summary>
-	/// The first page makes Browsingway ask the user for permission. That's why they are created here and not when the plugin is loaded:
+	/// The first web content makes Browsingway ask the user for permission. That's why they are created here and not when the plugin is loaded:
 	/// the question should appear when the user knows what it is about.
 	/// </summary>
 	public override void OnOpen()
 	{
 		if (_examples.Length > 0) return;
 
-		WebPageExample webPage = new(_client);
-		_examples = [webPage, new InterfaceExample(_client, _webDir), new TextureExample(_client, webPage.Page), new WindowExample(_client)];
+		WebsiteExample website = new(_client);
+		_examples = [website, new InterfaceExample(_client, _webDir), new TextureExample(_client, website.Content), new WindowExample(_client)];
 	}
 
 	public override void Draw()

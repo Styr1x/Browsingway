@@ -8,9 +8,9 @@ using System.Numerics;
 namespace Browsingway.UI;
 
 /// <summary>
-/// Forwards mouse and keyboard to a page that is drawn with ImGui.
+/// Forwards mouse and keyboard to web content that is drawn with ImGui.
 /// </summary>
-internal sealed class PageInput(ServiceContainer services, RenderProcessManager renderProcessManager)
+internal sealed class WebContentInput(ServiceContainer services, RenderProcessManager renderProcessManager)
 {
 	private MouseButton _pressedButtons; // buttons that were pressed inside of the page
 	private int _lastDrawFrame = -2;
@@ -28,7 +28,7 @@ internal sealed class PageInput(ServiceContainer services, RenderProcessManager 
 	public bool KeepFocus { get; set; }
 
 	/// <summary>
-	/// Has to be called in every frame the page is drawn. The game gets the keyboard back when it is not.
+	/// Has to be called in every frame it is drawn. The game gets the keyboard back otherwise.
 	/// </summary>
 	public void MarkDrawn() => _lastDrawFrame = ImGui.GetFrameCount();
 
@@ -44,10 +44,10 @@ internal sealed class PageInput(ServiceContainer services, RenderProcessManager 
 		_pressedButtons = MouseButton.None;
 	}
 
-	/// <param name="page">Page that gets the input.</param>
+	/// <param name="webContent">Web content that gets the input.</param>
 	/// <param name="position">Mouse position inside of the page.</param>
 	/// <param name="hovered">Whether the mouse is over the page and nothing else covers it.</param>
-	public void HandleMouse(Guid page, Vector2 position, bool hovered)
+	public void HandleMouse(Guid webContent, Vector2 position, bool hovered)
 	{
 		ImGuiIOPtr io = ImGui.GetIO();
 
@@ -60,7 +60,7 @@ internal sealed class PageInput(ServiceContainer services, RenderProcessManager 
 			if (IsMouseInside)
 			{
 				IsMouseInside = false;
-				Send(new MouseButtonMessage { Guid = page.ToByteArray(), X = position.X, Y = position.Y, Leaving = true });
+				Send(new MouseButtonMessage { Guid = webContent.ToByteArray(), X = position.X, Y = position.Y, Leaving = true });
 			}
 
 			return;
@@ -89,7 +89,7 @@ internal sealed class PageInput(ServiceContainer services, RenderProcessManager 
 
 		Send(new MouseButtonMessage
 		{
-			Guid = page.ToByteArray(),
+			Guid = webContent.ToByteArray(),
 			X = position.X,
 			Y = position.Y,
 			Down = down,
@@ -104,14 +104,14 @@ internal sealed class PageInput(ServiceContainer services, RenderProcessManager 
 	/// <summary>
 	/// Handles messages of the game window, sends keys to the page while it has the focus.
 	/// </summary>
-	public WndProcResult HandleWndProc(Guid page, WindowsMessage msg, ulong wParam, long lParam)
+	public WndProcResult HandleWndProc(Guid webContent, WindowsMessage msg, ulong wParam, long lParam)
 	{
 		if (!HasFocus && !KeepFocus)
 		{
 			return WndProcResult.NotHandled;
 		}
 
-		// Page is not drawn anymore (closed, collapsed, UI hidden): give the keyboard back to the game
+		// Not drawn anymore (closed, collapsed, UI hidden): give the keyboard back to the game
 		if (ImGui.GetFrameCount() - _lastDrawFrame > 1)
 		{
 			Release();
@@ -132,7 +132,7 @@ internal sealed class PageInput(ServiceContainer services, RenderProcessManager 
 			return WndProcResult.NotHandled;
 		}
 
-		renderProcessManager.Rpc?.KeyEvent(page, (int)msg, (int)wParam, (int)lParam).FireAndForget(services.PluginLog);
+		renderProcessManager.Rpc?.KeyEvent(webContent, (int)msg, (int)wParam, (int)lParam).FireAndForget(services.PluginLog);
 		return WndProcResult.HandledWith(0);
 	}
 

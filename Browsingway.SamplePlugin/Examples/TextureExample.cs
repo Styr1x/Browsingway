@@ -5,9 +5,9 @@ using System.Numerics;
 namespace Browsingway.SamplePlugin.Examples;
 
 /// <summary>
-/// The free way: the picture of a page is a normal texture, you can draw it wherever and in whatever shape you like.
+/// The free way: the picture is a normal texture, you can draw it wherever and in whatever shape you like.
 /// </summary>
-internal sealed class TextureExample(BrowsingwayClient client, BrowsingwayPage website) : IExample
+internal sealed class TextureExample(BrowsingwayClient client, WebContent website) : IExample
 {
 	private const string _hudHtml =
 		"""
@@ -24,7 +24,7 @@ internal sealed class TextureExample(BrowsingwayClient client, BrowsingwayPage w
 		</script>
 		""";
 
-	private BrowsingwayPage? _hud;
+	private WebContent? _hud;
 	private bool _isHudVisible;
 	private bool _isRotating = true;
 	private float _angle = -8;
@@ -38,7 +38,7 @@ internal sealed class TextureExample(BrowsingwayClient client, BrowsingwayPage w
 	{
 		if (ImGui.Checkbox("Show a clock at the top of the screen, without any window", ref _isHudVisible) && _isHudVisible)
 		{
-			_hud ??= client.CreatePage(new PageOptions { Html = _hudHtml, Width = 500, Height = 160 });
+			_hud ??= client.CreateWebContent(new WebContentOptions { Html = _hudHtml, Width = 500, Height = 160 });
 		}
 
 		ImGui.Checkbox("Rotate", ref _isRotating);

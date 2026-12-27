@@ -269,10 +269,10 @@ Other Dalamud plugins can use Browsingway to show websites or their own HTML int
 
 ```csharp
 client = new BrowsingwayClient(PluginInterface, Framework, Log);
-page = client.CreatePage(new PageOptions { Url = "https://dalamud.dev" });
+content = client.CreateWebContent(new WebContentOptions { Url = "https://dalamud.dev" });
 
 // Every frame, inside of your ImGui window
-page.Draw(new Vector2(800, 600));
+content.Draw(new Vector2(800, 600));
 ```
 
 See the [API documentation](IPC_API.md) and the [sample plugin](Browsingway.SamplePlugin), it has an example for everything.

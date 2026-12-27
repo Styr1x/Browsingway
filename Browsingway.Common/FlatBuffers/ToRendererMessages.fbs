@@ -4,8 +4,8 @@ attribute "fs_serializer";
 
 namespace Browsingway.Common.Ipc;
 
-// Overlay state for declarative sync
-table OverlayState (fs_serializer) {
+// Everything the renderer has to know about one web content, whoever shows it
+table WebContentState (fs_serializer) {
     Guid: [ubyte] (required);
     Id: string (required);
     Url: string (required);
@@ -16,18 +16,18 @@ table OverlayState (fs_serializer) {
     Muted: bool;
     CustomCss: string (required);
     CustomJs: string (required);
-    Kind: PageKind;
+    Kind: WebContentKind;
     // Without it pages that don't set a background are white
     Transparent: bool;
-    // Page keeps running but is not painted
+    // Keeps running but is not painted
     Paused: bool;
     // Only for tabs that share the storage (Id) of an overlay: address of the overlay
     OverlayUrl: string;
 }
 
-// Sync all overlay states at once (declarative)
-table SyncOverlaysMessage (fs_serializer) {
-    Overlays: [OverlayState] (required);
+// Sync all states at once (declarative)
+table SyncWebContentsMessage (fs_serializer) {
+    WebContents: [WebContentState] (required);
     // Browser tabs may only open these sites if set, overlays are not affected
     RestrictSites: bool;
     AllowedSites: [string];
@@ -63,8 +63,8 @@ table KeyEventMessage (fs_serializer) {
     LParam : int;
 }
 
-// Content for pages of other plugins, has to be sent before the page is created. Exactly one of the fields is set.
-table PageContentMessage (fs_serializer) {
+// Own content of other plugins, has to be sent before the web content is created. Exactly one of the fields is set.
+table PluginContentMessage (fs_serializer) {
     Guid : [ubyte] (required);
     Html : string;
     Folder : string;

@@ -30,8 +30,8 @@ table NavigationBlockedMessage (fs_serializer) {
     Url: string (required);
 }
 
-// Something happened in a page of another plugin. JSON as described in IPC_API.md
-table PageEventMessage (fs_serializer) {
+// Something happened in the web content of another plugin. JSON as described in IPC_API.md
+table WebContentEventMessage (fs_serializer) {
     Guid: [ubyte] (required);
     Json: string (required);
 }

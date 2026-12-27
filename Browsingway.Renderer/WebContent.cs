@@ -14,7 +14,11 @@ using WindowInfo = CefSharp.WindowInfo;
 
 namespace Browsingway.Renderer;
 
-internal class Overlay : IDisposable
+/// <summary>
+/// Shows web pages and paints them into a texture. Used for overlays, browser tabs and the web contents of other plugins, see <see cref="WebContentKind"/>.
+/// It stays the same when another page is loaded.
+/// </summary>
+internal class WebContent : IDisposable
 {
 	private readonly string _id;
 	private int _framerate;
@@ -25,7 +29,7 @@ internal class Overlay : IDisposable
 	private bool _muted;
 	private string _customCss;
 	private string _customJs;
-	private readonly PageKind _kind;
+	private readonly WebContentKind _kind;
 	private readonly string? _overlayUrl;
 	private readonly bool _isTransparent;
 	private volatile PluginContent? _content;
@@ -41,9 +45,9 @@ internal class Overlay : IDisposable
 	public event EventHandler<byte[]>? FaviconLoaded;
 	public event EventHandler<string>? OpenTabRequested;
 	public event EventHandler<string>? NavigationBlocked;
-	public event EventHandler<JsonObject>? PageEvent;
+	public event EventHandler<JsonObject>? WebContentEvent;
 
-	public Overlay(OverlayState state, PluginContent? content, Func<string, bool> isSiteAllowed, TextureRenderHandler renderHandler)
+	public WebContent(WebContentState state, PluginContent? content, Func<string, bool> isSiteAllowed, TextureRenderHandler renderHandler)
 	{
 		_id = state.Id;
 		_url = state.Url;
@@ -67,7 +71,7 @@ internal class Overlay : IDisposable
 	/// <summary>
 	/// Checks if a change can't be applied to a running browser.
 	/// </summary>
-	public bool NeedsRecreation(OverlayState state) => state.Kind != _kind || state.Transparent != _isTransparent;
+	public bool NeedsRecreation(WebContentState state) => state.Kind != _kind || state.Transparent != _isTransparent;
 
 	public void Dispose()
 	{
@@ -81,9 +85,9 @@ internal class Overlay : IDisposable
 	}
 
 	/// <summary>
-	/// Updates the overlay with new state.
+	/// Applies a new state.
 	/// </summary>
-	public void Update(OverlayState state)
+	public void Update(WebContentState state)
 	{
 		// Handle resize
 		var newSize = new Size(state.Width, state.Height);
@@ -140,7 +144,7 @@ internal class Overlay : IDisposable
 	{
 		var requestContextSettings = new RequestContextSettings {CachePath = Path.Combine(CefHandler.RootCachePath, _id), PersistSessionCookies = true};
 		var contextHandler = new RequestContextHandler();
-		if (_kind != PageKind.BrowserTab || _overlayUrl != null)
+		if (_kind != WebContentKind.BrowserTab || _overlayUrl != null)
 		{
 			// Don't replace http:// with https://. Ember Overlay redirects back to http:// then, and Chromium gives up.
 			// Tabs of overlays need the same: the storage depends on it. Only works with both settings.
@@ -151,35 +155,35 @@ internal class Overlay : IDisposable
 		var rc = new RequestContext(requestContextSettings, contextHandler);
 
 		string firstUrl = _url;
-		PageBrowser browser = new(firstUrl, rc);
+		ChromiumBrowser browser = new(firstUrl, rc);
 		_browser = browser;
 		_browser.RenderHandler = RenderHandler;
 		_browser.MenuHandler = new CefMenuHandler();
 
-		// Overlays and pages of plugins were chosen on purpose, but the browser can end up on any website.
+		// Overlays and web contents of plugins were chosen on purpose, but the browser can end up on any website.
 		// Chromium remembers the answer, so tabs of an overlay must not deny something that the overlay needs.
 		_browser.PermissionHandler = new LocalAccessHandler(origin =>
-			_kind != PageKind.BrowserTab || (_overlayUrl != null && SiteFilter.IsSameOrigin(origin, _overlayUrl)));
+			_kind != WebContentKind.BrowserTab || (_overlayUrl != null && UrlFilter.IsSameOrigin(origin, _overlayUrl)));
 
 		var displayHandler = new DisplayHandler();
 		displayHandler.TitleChanged += (_, title) => TitleChanged?.Invoke(this, title);
-		if (_kind == PageKind.BrowserTab)
+		if (_kind == WebContentKind.BrowserTab)
 		{
 			displayHandler.FaviconUrlChanged += (_, urls) => LoadFavicon([.. urls]);
 		}
 
 		_browser.DisplayHandler = displayHandler;
 
-		var lifeSpanHandler = new TabLifeSpanHandler();
+		var lifeSpanHandler = new PopupHandler();
 		lifeSpanHandler.OpenTabRequested += (_, url) => OpenTabRequested?.Invoke(this, url);
 		_browser.LifeSpanHandler = lifeSpanHandler;
 
-		if (_kind == PageKind.Plugin)
+		if (_kind == WebContentKind.Plugin)
 		{
-			InitialisePluginPage(browser);
+			InitialisePluginWebContent(browser);
 		}
 
-		if (_kind == PageKind.BrowserTab)
+		if (_kind == WebContentKind.BrowserTab)
 		{
 			var requestHandler = new TabRequestHandler(_isSiteAllowed);
 			requestHandler.NavigationBlocked += (_, url) => NavigationBlocked?.Invoke(this, url);
@@ -251,7 +255,7 @@ internal class Overlay : IDisposable
 	/// <summary>
 	/// Reports everything that happens in the page, see IPC_API.md.
 	/// </summary>
-	private void InitialisePluginPage(PageBrowser browser)
+	private void InitialisePluginWebContent(ChromiumBrowser browser)
 	{
 		browser.RequestHandler = new PluginRequestHandler(() => _content);
 
@@ -265,13 +269,13 @@ internal class Overlay : IDisposable
 			}
 
 			JsonNode? message = JsonSerializer.SerializeToNode(args.Message);
-			if ((message?.ToJsonString().Length ?? 0) > PageContent.MaxLength)
+			if ((message?.ToJsonString().Length ?? 0) > PluginContentConstants.MaxLength)
 			{
 				Console.WriteLine("Ignored a message of a page, it is too long.");
 				return;
 			}
 
-			PageEvent?.Invoke(this, new JsonObject { ["event"] = "message", ["message"] = message, ["url"] = args.Frame.Url });
+			WebContentEvent?.Invoke(this, new JsonObject { ["event"] = "message", ["message"] = message, ["url"] = args.Frame.Url });
 		};
 
 		browser.FrameLoadStart += (_, args) =>
@@ -284,13 +288,13 @@ internal class Overlay : IDisposable
 			if (!args.Frame.IsMain || args.ErrorCode == CefErrorCode.Aborted) return;
 
 			_hasLoadError = true;
-			PageEvent?.Invoke(this, new JsonObject { ["event"] = "loadFailed", ["url"] = args.FailedUrl, ["reason"] = args.ErrorText });
+			WebContentEvent?.Invoke(this, new JsonObject { ["event"] = "loadFailed", ["url"] = args.FailedUrl, ["reason"] = args.ErrorText });
 		};
 		browser.FrameLoadEnd += (_, args) =>
 		{
 			if (!args.Frame.IsMain || _hasLoadError) return;
 
-			PageEvent?.Invoke(this, new JsonObject { ["event"] = "loaded", ["url"] = args.Url, ["status"] = args.HttpStatusCode });
+			WebContentEvent?.Invoke(this, new JsonObject { ["event"] = "loaded", ["url"] = args.Url, ["status"] = args.HttpStatusCode });
 		};
 
 		string? title = null;
@@ -298,14 +302,14 @@ internal class Overlay : IDisposable
 		{
 			if (newTitle == title) return;
 			title = newTitle;
-			PageEvent?.Invoke(this, new JsonObject { ["event"] = "title", ["title"] = newTitle });
+			WebContentEvent?.Invoke(this, new JsonObject { ["event"] = "title", ["title"] = newTitle });
 		};
-		AddressChanged += (_, url) => PageEvent?.Invoke(this, new JsonObject { ["event"] = "address", ["url"] = url });
-		OpenTabRequested += (_, url) => PageEvent?.Invoke(this, new JsonObject { ["event"] = "openWindow", ["url"] = url });
+		AddressChanged += (_, url) => WebContentEvent?.Invoke(this, new JsonObject { ["event"] = "address", ["url"] = url });
+		OpenTabRequested += (_, url) => WebContentEvent?.Invoke(this, new JsonObject { ["event"] = "openWindow", ["url"] = url });
 	}
 
 	/// <summary>
-	/// Replaces the content of a page that belongs to another plugin, and loads it.
+	/// Replaces the own content of another plugin, and loads it.
 	/// </summary>
 	public void SetContent(PluginContent content)
 	{
@@ -316,7 +320,7 @@ internal class Overlay : IDisposable
 		}
 
 		_content = content;
-		Navigate(PageContent.Address);
+		Navigate(PluginContentConstants.Address);
 	}
 
 	/// <summary>
@@ -490,7 +494,7 @@ internal class Overlay : IDisposable
 		host.SendMouseMoveEvent(CreateEvent(), msg.Leaving);
 		if (msg.Leaving)
 		{
-			// Releases outside of an overlay are not reported
+			// Releases outside of the window are not reported
 			_pressedButtons = MouseButton.None;
 		}
 

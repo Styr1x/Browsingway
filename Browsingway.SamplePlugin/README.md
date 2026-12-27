@@ -12,12 +12,12 @@ Every tab of the window is one file in [`Examples`](Examples) and stands on its 
 
 | Tab           | File                                                  | Shows                                                                                                       |
 |---------------|-------------------------------------------------------|-------------------------------------------------------------------------------------------------------------|
-| Website       | [`WebPageExample.cs`](Examples/WebPageExample.cs)     | A website in your ImGui window, with one call per frame. Address, loading errors, back, forward and reload. |
+| Website       | [`WebsiteExample.cs`](Examples/WebsiteExample.cs)     | A website in your ImGui window, with one call per frame. Address, loading errors, back, forward and reload. |
 | Own interface | [`InterfaceExample.cs`](Examples/InterfaceExample.cs) | Your own files from the [`web`](web) directory as an interface. Messages from C# to JavaScript and back.    |
-| Free drawing  | [`TextureExample.cs`](Examples/TextureExample.cs)     | A page as a texture: rotated in a window, and as a clock without any window. You send the mouse on your own. |
+| Free drawing  | [`TextureExample.cs`](Examples/TextureExample.cs)     | Web content as a texture: rotated in a window, and as a clock without any window. You send the mouse on your own. |
 | Window        | [`WindowExample.cs`](Examples/WindowExample.cs)       | A window that Browsingway manages for you, and an overlay that you suggest to the user.                     |
 
-[`Plugin.cs`](Plugin.cs) contains the few lines that every plugin needs. [`SampleWindow.cs`](SampleWindow.cs) shows when to create the first page, and what to tell the user as long as Browsingway is missing or not allowed.
+[`Plugin.cs`](Plugin.cs) contains the few lines that every plugin needs. [`SampleWindow.cs`](SampleWindow.cs) shows when to create the first web content, and what to tell the user as long as Browsingway is missing or not allowed.
 
 ## Try it
 
@@ -32,20 +32,20 @@ Every tab of the window is one file in [`Examples`](Examples) and stands on its 
 
 ## Use it in your own plugin
 
-1. Copy [`BrowsingwayClient.cs`](../Browsingway.Client/BrowsingwayClient.cs) into your project. It has no dependencies, and your plugin doesn't need a reference to Browsingway.
+1. Copy [`BrowsingwayClient.cs`](BrowsingwayClient.cs) into your project. It has no dependencies, and your plugin doesn't need a reference to Browsingway.
 2. Create the client in the constructor of your plugin, it doesn't matter which plugin gets loaded first:
 
    ```csharp
    _client = new BrowsingwayClient(pluginInterface, framework, log);
    ```
 
-3. Create a page when the user opens your window, and draw it:
+3. Create a web content when the user opens your window, and draw it:
 
    ```csharp
-   _page ??= _client.CreatePage(new PageOptions { Url = "https://dalamud.dev" });
+   _content ??= _client.CreateWebContent(new WebContentOptions { Url = "https://dalamud.dev" });
 
    // Every frame, inside of your ImGui window
-   _page.Draw(ImGui.GetContentRegionAvail());
+   _content.Draw(ImGui.GetContentRegionAvail());
    ```
 
 4. Dispose the client together with your plugin.

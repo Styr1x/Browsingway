@@ -155,7 +155,7 @@ public sealed partial class RendererTests : IDisposable
 		for (int i = 0; i < 60; i++)
 		{
 			current = Guid.NewGuid();
-			_ = _fixture.Rpc.SyncOverlays([CreateState(current, "/page", 400)]);
+			_ = _fixture.Rpc.SyncWebContents([CreateState(current, "/page", 400)]);
 			Assert.True(isOpen.WaitOne(TimeSpan.FromSeconds(5)), $"Page {i} was not opened");
 		}
 
@@ -221,9 +221,9 @@ public sealed partial class RendererTests : IDisposable
 			""");
 		void SyncTone(bool isMuted)
 		{
-			OverlayState state = CreateState(_guid, "/tone", 400);
+			WebContentState state = CreateState(_guid, "/tone", 400);
 			state.Muted = isMuted;
-			_ = _fixture.Rpc.SyncOverlays([state]);
+			_ = _fixture.Rpc.SyncWebContents([state]);
 		}
 
 		float peak = 0;
@@ -260,7 +260,7 @@ public sealed partial class RendererTests : IDisposable
 		}
 
 		_fixture.Rpc.SetCursor += OnSetCursor;
-		_ = _fixture.Rpc.SyncOverlays([CreateState(_guid, "/box", 400)]);
+		_ = _fixture.Rpc.SyncWebContents([CreateState(_guid, "/box", 400)]);
 		_fixture.WaitUntil(() => _server.Hits("/painted") == 1, "the box is painted");
 		_fixture.Run(0.5);
 
@@ -380,37 +380,37 @@ public sealed partial class RendererTests : IDisposable
 		const string Second = "<script>browsingway.postMessage('second')</script>";
 		_server.Page("/early-1", First).Page("/early-2", Second);
 		int loaded = 0;
-		void OnPageEvent(PageEventMessage msg)
+		void OnWebContentEvent(WebContentEventMessage msg)
 		{
 			if (new Guid(msg.Guid.Span) == _guid && msg.Json.Contains("\"second\"")) Interlocked.Increment(ref loaded);
 		}
 
-		_fixture.Rpc.PageEvent += OnPageEvent;
+		_fixture.Rpc.WebContentEvent += OnWebContentEvent;
 		_fixture.Dalamud.LogWritten += OnLog;
 
 		// Everything arrives while the browser is still created
-		OverlayState CreateState(string url) => new()
+		WebContentState CreateState(string url) => new()
 		{
-			Guid = _guid.ToByteArray(), Id = ".plugin-Early", Url = hasOwnContent ? PageContent.Address : _server.Url(url), Width = 400, Height = 300, Framerate = 60,
-			Zoom = 100, CustomCss = "", CustomJs = "", Kind = PageKind.Plugin, Transparent = true
+			Guid = _guid.ToByteArray(), Id = ".plugin-Early", Url = hasOwnContent ? PluginContentConstants.Address : _server.Url(url), Width = 400, Height = 300, Framerate = 60,
+			Zoom = 100, CustomCss = "", CustomJs = "", Kind = WebContentKind.Plugin, Transparent = true
 		};
-		if (hasOwnContent) _ = _fixture.Rpc.SetPageContent(_guid, First, null);
-		_ = _fixture.Rpc.SyncOverlays([CreateState("/early-1")]);
+		if (hasOwnContent) _ = _fixture.Rpc.SetPluginContent(_guid, First, null);
+		_ = _fixture.Rpc.SyncWebContents([CreateState("/early-1")]);
 		if (hasOwnContent)
 		{
-			_ = _fixture.Rpc.SetPageContent(_guid, First, null);
-			_ = _fixture.Rpc.SetPageContent(_guid, Second, null);
+			_ = _fixture.Rpc.SetPluginContent(_guid, First, null);
+			_ = _fixture.Rpc.SetPluginContent(_guid, Second, null);
 		}
 
-		_ = _fixture.Rpc.SyncOverlays([CreateState("/early-2")]);
+		_ = _fixture.Rpc.SyncWebContents([CreateState("/early-2")]);
 
 		_fixture.WaitUntil(() => loaded > 0, "the second page is loaded");
 
 		// The same content again doesn't reload the page
-		if (hasOwnContent) _ = _fixture.Rpc.SetPageContent(_guid, Second, null);
+		if (hasOwnContent) _ = _fixture.Rpc.SetPluginContent(_guid, Second, null);
 		_fixture.Run(0.5);
 		_fixture.Dalamud.LogWritten -= OnLog;
-		_fixture.Rpc.PageEvent -= OnPageEvent;
+		_fixture.Rpc.WebContentEvent -= OnWebContentEvent;
 		Assert.Equal(1, loaded);
 		Assert.Empty(errors);
 	}
@@ -422,7 +422,7 @@ public sealed partial class RendererTests : IDisposable
 		for (int round = 0; round < 3; round++)
 		{
 			int hits = _server.Hits("/animated-started");
-			_ = _fixture.Rpc.SyncOverlays(Enumerable.Range(0, 5).Select(i => new OverlayState
+			_ = _fixture.Rpc.SyncWebContents(Enumerable.Range(0, 5).Select(i => new WebContentState
 			{
 				Guid = Guid.NewGuid().ToByteArray(), Id = $"Animated {i}", Url = _server.Url("/animated"), Width = 800, Height = 600, Framerate = 144,
 				Zoom = 100, CustomCss = "", CustomJs = "", Transparent = true
@@ -478,32 +478,32 @@ public sealed partial class RendererTests : IDisposable
 	/// </summary>
 	[RendererTheory]
 	// ACT
-	[InlineData(PageKind.Overlay, FakeWebsite.Url, true, true)]
-	[InlineData(PageKind.Overlay, FakeWebsite.InsecureUrl, true, true)]
-	[InlineData(PageKind.Plugin, FakeWebsite.InsecureUrl, true, true)]
-	[InlineData(PageKind.BrowserTab, FakeWebsite.Url, true, true)]
-	[InlineData(PageKind.BrowserTab, FakeWebsite.InsecureUrl, true, true)]
-	[InlineData(PageKind.BrowserTab, FakeWebsite.InsecureUrl, true, true, FakeWebsite.InsecureUrl)]
+	[InlineData(WebContentKind.Overlay, FakeWebsite.Url, true, true)]
+	[InlineData(WebContentKind.Overlay, FakeWebsite.InsecureUrl, true, true)]
+	[InlineData(WebContentKind.Plugin, FakeWebsite.InsecureUrl, true, true)]
+	[InlineData(WebContentKind.BrowserTab, FakeWebsite.Url, true, true)]
+	[InlineData(WebContentKind.BrowserTab, FakeWebsite.InsecureUrl, true, true)]
+	[InlineData(WebContentKind.BrowserTab, FakeWebsite.InsecureUrl, true, true, FakeWebsite.InsecureUrl)]
 	// Any other program
-	[InlineData(PageKind.Overlay, FakeWebsite.Url, false, true)]
-	[InlineData(PageKind.Overlay, FakeWebsite.InsecureUrl, false, false)]
-	[InlineData(PageKind.Plugin, FakeWebsite.Url, false, true)]
-	[InlineData(PageKind.BrowserTab, FakeWebsite.Url, false, false)]
-	[InlineData(PageKind.BrowserTab, FakeWebsite.InsecureUrl, false, false)]
-	[InlineData(PageKind.BrowserTab, FakeWebsite.Url, false, true, FakeWebsite.Url)]
-	[InlineData(PageKind.BrowserTab, FakeWebsite.Url, false, false, "https://other.example.com/")]
-	public async Task WebsitesCanOnlyReachSomeLocalPrograms(PageKind kind, string websiteUrl, bool isAct, bool isAllowed, string? overlayUrl = null)
+	[InlineData(WebContentKind.Overlay, FakeWebsite.Url, false, true)]
+	[InlineData(WebContentKind.Overlay, FakeWebsite.InsecureUrl, false, false)]
+	[InlineData(WebContentKind.Plugin, FakeWebsite.Url, false, true)]
+	[InlineData(WebContentKind.BrowserTab, FakeWebsite.Url, false, false)]
+	[InlineData(WebContentKind.BrowserTab, FakeWebsite.InsecureUrl, false, false)]
+	[InlineData(WebContentKind.BrowserTab, FakeWebsite.Url, false, true, FakeWebsite.Url)]
+	[InlineData(WebContentKind.BrowserTab, FakeWebsite.Url, false, false, "https://other.example.com/")]
+	public async Task WebsitesCanOnlyReachSomeLocalPrograms(WebContentKind kind, string websiteUrl, bool isAct, bool isAllowed, string? overlayUrl = null)
 	{
 		// Chromium remembers its answers in the storage
 		string id = $"Local-{Guid.NewGuid()}";
-		OverlayState CreateState(string url) => new()
+		WebContentState CreateState(string url) => new()
 		{
 			Guid = _guid.ToByteArray(), Id = id, Url = url, Width = 400, Height = 300, Framerate = 60, Zoom = 100, CustomCss = "", CustomJs = "",
 			Kind = kind, Transparent = true, OverlayUrl = overlayUrl
 		};
 		string start = _server.Url("/start");
 		_server.Page("/start", "<script>fetch('/started')</script>");
-		_ = _fixture.Rpc.SyncOverlays([CreateState(start)]);
+		_ = _fixture.Rpc.SyncWebContents([CreateState(start)]);
 		_fixture.WaitUntil(() => _server.Hits("/started") == 1, "the first page is open");
 
 		using TestServer act = new(_fixture.ActPort);
@@ -515,14 +515,14 @@ public sealed partial class RendererTests : IDisposable
 			new WebSocket('{{program.Url("/act-ws").Replace("http", "ws")}}').onerror = () => fetch('/ws-failed');
 			</script>
 			""");
-		_ = _fixture.Rpc.SyncOverlays([CreateState(websiteUrl)]);
+		_ = _fixture.Rpc.SyncWebContents([CreateState(websiteUrl)]);
 
 		if (isAllowed)
 		{
 			_fixture.WaitUntil(() => program.Hits("/act-http") == 1 && program.Hits("/act-ws") == 1, "the program gets both requests");
 
 			// Only the normal browser replaces http:// with https://, some overlays can't handle that
-			string expected = kind == PageKind.BrowserTab && overlayUrl == null ? FakeWebsite.Url : websiteUrl;
+			string expected = kind == WebContentKind.BrowserTab && overlayUrl == null ? FakeWebsite.Url : websiteUrl;
 			Assert.Equal(expected.TrimEnd('/'), program.LastHeader("/act-ws", "Origin"));
 		}
 		else
@@ -543,10 +543,10 @@ public sealed partial class RendererTests : IDisposable
 
 	private void Sync(string path, int width = 400)
 	{
-		_ = _fixture.Rpc.SyncOverlays([CreateState(_guid, path, width)]);
+		_ = _fixture.Rpc.SyncWebContents([CreateState(_guid, path, width)]);
 	}
 
-	private OverlayState CreateState(Guid guid, string path, int width) => new()
+	private WebContentState CreateState(Guid guid, string path, int width) => new()
 	{
 		Guid = guid.ToByteArray(), Id = "Test", Url = _server.Url(path), Width = width, Height = 300,
 		Framerate = 60, Zoom = 100, CustomCss = "", CustomJs = "", Transparent = true

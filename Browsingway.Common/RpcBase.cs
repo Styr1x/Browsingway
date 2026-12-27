@@ -8,7 +8,10 @@ using System.Threading.Tasks;
 
 namespace Browsingway.Common;
 
-public class IpcBase : IDisposable
+/// <summary>
+/// Connection between the plugin and the renderer. Not to be confused with the IPC functions for other plugins, see PluginIpcService.
+/// </summary>
+public class RpcBase : IDisposable
 {
 	private readonly RpcBuffer _buffer;
 
@@ -16,7 +19,7 @@ public class IpcBase : IDisposable
 	// Messages are therefore sent from a separate thread, the game must never wait for the renderer.
 	private readonly BlockingCollection<(byte[] Data, TaskCompletionSource<Task<RpcResponse>> Sent)> _sendQueue = new();
 
-	protected IpcBase(string name)
+	protected RpcBase(string name)
 	{
 		// Without Ordered every message is handled in its own task, so they can overtake each other (e.g. keys while typing)
 		_buffer = new RpcBuffer(name, (msgId, data) =>

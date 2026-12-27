@@ -2,7 +2,7 @@ using Browsingway.Commands;
 using Browsingway.Common.Ipc;
 using Browsingway.Interop;
 using Browsingway.Services;
-using Browsingway.Services.Pages;
+using Browsingway.Services.PluginIpc;
 using Browsingway.UI;
 using Browsingway.UI.Windows;
 using Dalamud.Bindings.ImGui;
@@ -32,9 +32,9 @@ public class Plugin : IDalamudPlugin
 	private BrowserWindow? _browserWindow;
 	private OverlayCommandHandler? _commandHandler;
 	private ChatLinkHandler? _chatLinkHandler;
-	private WebPageManager? _webPages;
+	private PluginWebContentManager? _pluginWebContents;
 	private PermissionWindow? _permissionWindow;
-	private IpcService? _ipcService;
+	private PluginIpcService? _pluginIpcService;
 	private Configuration? _config;
 	private readonly WindowSystem _windowSystem = new("Browsingway");
 
@@ -74,11 +74,11 @@ public class Plugin : IDalamudPlugin
 		_services.PluginInterface.UiBuilder.Draw -= Render;
 		WndProcHandler.WndProcMessage -= OnWndProc;
 
-		_ipcService?.Dispose();
+		_pluginIpcService?.Dispose();
 		_permissionWindow?.Dispose();
 		_chatLinkHandler?.Dispose();
 		_visibilityTracker?.Dispose();
-		_webPages?.Dispose();
+		_pluginWebContents?.Dispose();
 		_overlayManager?.Dispose();
 		_renderProcess?.Dispose();
 		_settingsWindow?.Dispose();
@@ -119,7 +119,7 @@ public class Plugin : IDalamudPlugin
 		// Create overlay manager
 		_overlayManager = new OverlayManager(_services, _renderProcess, _pluginDir, _windowSystem, _visibilityTracker, allowedSites);
 		PluginPermissions permissions = new(_config, () => _services.PluginInterface.SavePluginConfig(_config));
-		_webPages = new WebPageManager(_services, _renderProcess, _overlayManager, _windowSystem, _pluginDir,
+		_pluginWebContents = new PluginWebContentManager(_services, _renderProcess, _overlayManager, _windowSystem, _pluginDir,
 			plugin => permissions.Get(plugin) == PermissionState.Granted);
 
 		// Create settings window
@@ -157,6 +157,7 @@ public class Plugin : IDalamudPlugin
 			_browserWindow.OpenUrl));
 
 		_chatLinkHandler = new ChatLinkHandler(_services, _config, _browserWindow.OpenUrl);
+		_settingsWindow.Saved += _chatLinkHandler.ApplyConfig;
 
 		// Create command handler
 		_commandHandler = new OverlayCommandHandler(
@@ -183,8 +184,8 @@ public class Plugin : IDalamudPlugin
 		_services.CommandManager.AddHandler(_command,
 			new CommandInfo(HandleCommand) { HelpMessage = "Control Browsingway from the chat line! Type '/bw config' or open the settings for more info.", ShowInHelp = true });
 
-		_ipcService = new IpcService(_services, _webPages, permissions, _settingsWindow.SuggestOverlay);
-		_services.Framework.RunOnFrameworkThread(_ipcService.Start);
+		_pluginIpcService = new PluginIpcService(_services, _pluginWebContents, permissions, _settingsWindow.SuggestOverlay);
+		_services.Framework.RunOnFrameworkThread(_pluginIpcService.Start);
 	}
 
 	private void OnRendererReady(RendererReadyMessage msg)
@@ -212,9 +213,9 @@ public class Plugin : IDalamudPlugin
 		if (browserResult.Handled)
 			return browserResult;
 
-		var pageResult = _webPages?.HandleWndProc(msg, wParam, lParam) ?? WndProcResult.NotHandled;
-		if (pageResult.Handled)
-			return pageResult;
+		var pluginResult = _pluginWebContents?.HandleWndProc(msg, wParam, lParam) ?? WndProcResult.NotHandled;
+		if (pluginResult.Handled)
+			return pluginResult;
 
 		return _overlayManager?.HandleWndProc(msg, wParam, lParam) ?? WndProcResult.NotHandled;
 	}

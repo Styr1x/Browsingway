@@ -20,8 +20,8 @@ public sealed unsafe class ReducedRightsTests : IDisposable
 	public ReducedRightsTests(RendererFixture fixture)
 	{
 		_fixture = fixture;
-		_ = fixture.Rpc.SyncOverlays([
-			new OverlayState
+		_ = fixture.Rpc.SyncWebContents([
+			new WebContentState
 			{
 				Guid = Guid.NewGuid().ToByteArray(), Id = "Rights", Url = _server.Url("/page"), Width = 300, Height = 300,
 				Framerate = 30, Zoom = 100, CustomCss = "", CustomJs = "", Transparent = true

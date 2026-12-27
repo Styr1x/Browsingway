@@ -366,7 +366,7 @@ internal partial class OverlaySettingsTab
 		ImGui.Unindent();
 	}
 
-	private static void RenderPositioningSection(OverlayEditState state)
+	private void RenderPositioningSection(OverlayEditState state)
 	{
 		ImGui.Separator();
 		ImGui.TextColored(UIConstants.SectionHeaderColor, "Positioning");
@@ -399,21 +399,32 @@ internal partial class OverlaySettingsTab
 		bool isFullscreen = state.PositionMode == ScreenPositionMode.Fullscreen;
 		bool disableControls = isSystem || isFullscreen;
 
+		// The user moves system windows with the mouse, so show where the window is instead of the settings
+		OverlayEditState shown = state;
+		if (isSystem)
+		{
+			(Vector2 position, Vector2 size) = _overlayManager.GetBounds(state.Guid);
+			shown = new OverlayEditState
+			{
+				PositionMode = ScreenPositionMode.System, PositionX = position.X, PositionY = position.Y, PositionWidth = size.X, PositionHeight = size.Y
+			};
+		}
+
 		// Side-by-side layout: Position/Size controls on left, Preview on right
 		float posAvailWidth = ImGui.GetContentRegionAvail().X;
 		float controlsWidth = 260 * ImGuiHelpers.GlobalScale;
 		float previewWidth = 200 * ImGuiHelpers.GlobalScale;
 		bool useSideBySide = posAvailWidth > (controlsWidth + previewWidth + 20 * ImGuiHelpers.GlobalScale);
 
-		if (useSideBySide && !isSystem)
+		if (useSideBySide)
 		{
 			ImGui.BeginGroup();
 		}
 
 		// Position and Size controls (always visible, disabled when System or Fullscreen)
-		RenderPositionSizeControls(state, disableControls);
+		RenderPositionSizeControls(shown, disableControls);
 
-		if (useSideBySide && !isSystem)
+		if (useSideBySide)
 		{
 			ImGui.EndGroup();
 			ImGui.SameLine();
@@ -421,42 +432,35 @@ internal partial class OverlaySettingsTab
 			ImGui.SameLine();
 		}
 
-		// Draw position visualizer (hidden for System, shown for all others including Fullscreen)
-		if (!isSystem)
+		// Draw position visualizer
+		if (useSideBySide)
 		{
-			ScreenPositionMode? clickedPosition;
-			if (useSideBySide)
-			{
-				ImGui.BeginGroup();
-				ImGui.Text("Preview");
-				ImGuiHelpers.ScaledDummy(2);
-				clickedPosition = PositionVisualizer.Draw(
-					state.PositionMode,
-					state.PositionX,
-					state.PositionY,
-					state.PositionWidth,
-					state.PositionHeight,
-					previewWidth / ImGuiHelpers.GlobalScale);
-				ImGui.EndGroup();
-			}
-			else
-			{
-				ImGuiHelpers.ScaledDummy(10);
-				ImGui.Text("Preview");
-				ImGuiHelpers.ScaledDummy(2);
-				clickedPosition = PositionVisualizer.Draw(
-					state.PositionMode,
-					state.PositionX,
-					state.PositionY,
-					state.PositionWidth,
-					state.PositionHeight);
-			}
+			ImGui.BeginGroup();
+		}
+		else
+		{
+			ImGuiHelpers.ScaledDummy(10);
+		}
 
-			// Handle anchor click - update dropdown selection
-			if (clickedPosition.HasValue)
-			{
-				state.PositionMode = clickedPosition.Value;
-			}
+		ImGui.Text("Preview");
+		ImGuiHelpers.ScaledDummy(2);
+		ScreenPositionMode? clickedPosition = PositionVisualizer.Draw(
+			shown.PositionMode,
+			shown.PositionX,
+			shown.PositionY,
+			shown.PositionWidth,
+			shown.PositionHeight,
+			previewWidth / ImGuiHelpers.GlobalScale);
+
+		if (useSideBySide)
+		{
+			ImGui.EndGroup();
+		}
+
+		// Handle anchor click - update dropdown selection
+		if (clickedPosition.HasValue)
+		{
+			state.PositionMode = clickedPosition.Value;
 		}
 
 		ImGuiHelpers.ScaledDummy(5);

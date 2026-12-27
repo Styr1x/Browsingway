@@ -6,12 +6,12 @@ namespace Browsingway.Tests;
 /// <summary>
 /// Both ends of the IPC channel in one process, without a renderer.
 /// </summary>
-public sealed class IpcTests : IDisposable
+public sealed class RpcTests : IDisposable
 {
 	private readonly BrowsingwayRpc _plugin;
 	private readonly RendererRpc _renderer;
 
-	public IpcTests()
+	public RpcTests()
 	{
 		string name = $"BrowsingwayTests{Guid.NewGuid():N}";
 		_plugin = new BrowsingwayRpc(name);

@@ -1,4 +1,5 @@
 using Browsingway.Services;
+using Browsingway.Services.PluginIpc;
 using Browsingway.UI.Windows;
 using Browsingway.UI.Windows.SettingsTabs;
 
@@ -23,7 +24,7 @@ public class SettingsTests
 	public void NothingIsDirtyAtTheStart()
 	{
 		Assert.False(_tab.IsDirty());
-		Assert.False(new GeneralSettingsTab(_config, new PluginPermissions(_config, () => { })).IsDirty());
+		Assert.False(new GeneralSettingsTab(_config, new PluginPermissions(_config, () => { }), _ => true).IsDirty());
 	}
 
 	[Fact]
@@ -126,7 +127,7 @@ public class SettingsTests
 	[Fact]
 	public void AllowedSitesCanBeSavedAndReverted()
 	{
-		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }));
+		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }), _ => true);
 
 		general._onlyAllowedSites = true;
 		general._allowedSites.Add("discarded.com");
@@ -148,7 +149,7 @@ public class SettingsTests
 	[Fact]
 	public void SitesAllowedInTheBrowserKeepPendingEdits()
 	{
-		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }));
+		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }), _ => true);
 		AllowedSites sites = new(_config, () => { });
 		sites.SiteAdded += general.OnSiteAllowed;
 		general._allowedSites.Add("pending.com");
@@ -162,7 +163,7 @@ public class SettingsTests
 	[Fact]
 	public void GeneralSettingsCanBeSavedAndReverted()
 	{
-		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }));
+		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }), _ => true);
 
 		general._browserStartPage = "https://discarded";
 		Assert.True(general.IsDirty());
@@ -181,7 +182,7 @@ public class SettingsTests
 	public void PluginPermissionsAreOnlyChangedOnSave()
 	{
 		PluginPermissions permissions = new(_config, () => { });
-		GeneralSettingsTab tab = new(_config, permissions);
+		GeneralSettingsTab tab = new(_config, permissions, _ => true);
 		permissions.Changed += tab.OnPermissionChanged;
 		permissions.Set(new CallingPlugin("A", "Plugin A"), true);
 		List<string> changes = [];
@@ -199,6 +200,29 @@ public class SettingsTests
 		Assert.Equal(["B", "A"], changes);
 		Assert.Equal((PermissionState.Denied, PermissionState.Granted), (permissions.Get("A"), permissions.Get("B")));
 		Assert.Equal("Plugin A", _config.PluginPermissions[0].Name);
+	}
+
+	[Fact]
+	public void RemovedPluginPermissionsAreForgottenOnSave()
+	{
+		PluginPermissions permissions = new(_config, () => { });
+		GeneralSettingsTab tab = new(_config, permissions, _ => true);
+		permissions.Changed += tab.OnPermissionChanged;
+		permissions.Set(new CallingPlugin("A", "Plugin A"), true);
+		permissions.Set(new CallingPlugin("B", "Plugin B"), true);
+
+		tab._pluginPermissions.Remove("A");
+		Assert.True(tab.IsDirty());
+		Assert.Equal(PermissionState.Granted, permissions.Get("A"));
+
+		tab.RevertChanges();
+		Assert.False(tab.IsDirty());
+
+		tab._pluginPermissions.Remove("A");
+		tab.ApplyChanges();
+		Assert.False(tab.IsDirty());
+		Assert.Equal((PermissionState.Undecided, PermissionState.Granted), (permissions.Get("A"), permissions.Get("B")));
+		Assert.Equal("B", Assert.Single(_config.PluginPermissions).InternalName);
 	}
 
 	[Fact]

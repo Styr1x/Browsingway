@@ -1,6 +1,7 @@
 using Browsingway.Dev.Support;
 using Browsingway.Interop;
 using Browsingway.Services;
+using Browsingway.Services.PluginIpc;
 using Browsingway.UI.Windows;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin;
@@ -10,9 +11,9 @@ using System.Text.Json.Nodes;
 
 namespace Browsingway.Tests;
 
-public sealed class IpcServiceTests : IpcTestBase
+public sealed class PluginIpcServiceTests : PluginIpcTestBase
 {
-	public IpcServiceTests(RendererFixture fixture) : base(fixture) => Ipc.Start();
+	public PluginIpcServiceTests(RendererFixture fixture) : base(fixture) => Ipc.Start();
 
 	#region Requests and answers
 
@@ -20,43 +21,43 @@ public sealed class IpcServiceTests : IpcTestBase
 	public async Task OnlyGetInfoWorksInOtherThreads()
 	{
 		JsonObject info = await Task.Run(() => Call("GetInfo", "{}"), TestContext.Current.CancellationToken);
-		JsonObject create = await Task.Run(() => Call("Page.Create", """{ "html": "" }"""), TestContext.Current.CancellationToken);
+		JsonObject create = await Task.Run(() => Call("WebContent.Create", """{ "html": "" }"""), TestContext.Current.CancellationToken);
 
 		Assert.Equal("undecided", info["permission"]!.ToString());
 		Assert.Equal("wrong_thread", create["error"]!.ToString());
 	}
 
 	[RendererTheory]
-	[InlineData("Page.Create", "", "invalid_json", null)]
-	[InlineData("Page.Create", "[]", "invalid_json", null)]
-	[InlineData("Page.Create", """{ "url": "https://a", "url": "https://b" }""", "invalid_json", null)]
-	[InlineData("Page.Create", "{}", "missing_field", "url")]
-	[InlineData("Page.Create", """{ "url": "file:///C:/Windows/win.ini" }""", "invalid_value", "url")]
-	[InlineData("Page.Create", """{ "url": "javascript:alert(1)" }""", "invalid_value", "url")]
-	[InlineData("Page.Create", """{ "url": 5 }""", "invalid_value", "url")]
-	[InlineData("Page.Create", """{ "url": "https://a", "html": "" }""", "invalid_value", "html")]
-	[InlineData("Page.Create", """{ "folder": "relative" }""", "invalid_value", "folder")]
-	[InlineData("Page.Create", """{ "folder": "C:/does/not/exist" }""", "invalid_value", "folder")]
-	[InlineData("Page.Create", """{ "html": "", "width": 0 }""", "invalid_value", "width")]
-	[InlineData("Page.Create", """{ "html": "", "width": 100.5 }""", "invalid_value", "width")]
-	[InlineData("Page.Create", """{ "html": "", "width": 1e300 }""", "invalid_value", "width")]
-	[InlineData("Page.Create", """{ "html": "", "muted": "yes" }""", "invalid_value", "muted")]
-	[InlineData("Page.Create", """{ "html": "", "window": true }""", "invalid_value", "window")]
-	[InlineData("Page.Create", """{ "html": "", "window": { "anchor": "middle" } }""", "invalid_value", "window.anchor")]
-	[InlineData("Page.Create", """{ "html": "", "window": { "placement": "anchored", "width": 200 } }""", "invalid_value", "window.width")]
-	[InlineData("Page.Update", "{}", "missing_field", "page")]
-	[InlineData("Page.Update", """{ "page": "nonsense" }""", "unknown_page", "page")]
-	[InlineData("Page.Remove", """{ "page": "5f0c2d0e000000000000000000000000" }""", "unknown_page", "page")]
-	[InlineData("Page.Action", """{ "page": "$", "action": "dance" }""", "unknown_action", "action")]
-	[InlineData("Page.Action", """{ "page": "$", "action": "postMessage" }""", "missing_field", "message")]
-	[InlineData("Page.Input", """{ "page": "$", "type": "mouseMove", "x": 1 }""", "missing_field", "y")]
-	[InlineData("Page.Input", """{ "page": "$", "type": "sing" }""", "invalid_value", "type")]
-	[InlineData("Page.Draw", """{ "page": "$", "width": 100, "height": 100 }""", "not_drawing", null)]
+	[InlineData("WebContent.Create", "", "invalid_json", null)]
+	[InlineData("WebContent.Create", "[]", "invalid_json", null)]
+	[InlineData("WebContent.Create", """{ "url": "https://a", "url": "https://b" }""", "invalid_json", null)]
+	[InlineData("WebContent.Create", "{}", "missing_field", "url")]
+	[InlineData("WebContent.Create", """{ "url": "file:///C:/Windows/win.ini" }""", "invalid_value", "url")]
+	[InlineData("WebContent.Create", """{ "url": "javascript:alert(1)" }""", "invalid_value", "url")]
+	[InlineData("WebContent.Create", """{ "url": 5 }""", "invalid_value", "url")]
+	[InlineData("WebContent.Create", """{ "url": "https://a", "html": "" }""", "invalid_value", "html")]
+	[InlineData("WebContent.Create", """{ "folder": "relative" }""", "invalid_value", "folder")]
+	[InlineData("WebContent.Create", """{ "folder": "C:/does/not/exist" }""", "invalid_value", "folder")]
+	[InlineData("WebContent.Create", """{ "html": "", "width": 0 }""", "invalid_value", "width")]
+	[InlineData("WebContent.Create", """{ "html": "", "width": 100.5 }""", "invalid_value", "width")]
+	[InlineData("WebContent.Create", """{ "html": "", "width": 1e300 }""", "invalid_value", "width")]
+	[InlineData("WebContent.Create", """{ "html": "", "muted": "yes" }""", "invalid_value", "muted")]
+	[InlineData("WebContent.Create", """{ "html": "", "window": true }""", "invalid_value", "window")]
+	[InlineData("WebContent.Create", """{ "html": "", "window": { "anchor": "middle" } }""", "invalid_value", "window.anchor")]
+	[InlineData("WebContent.Create", """{ "html": "", "window": { "placement": "anchored", "width": 200 } }""", "invalid_value", "window.width")]
+	[InlineData("WebContent.Update", "{}", "missing_field", "webContent")]
+	[InlineData("WebContent.Update", """{ "webContent": "nonsense" }""", "unknown_web_content", "webContent")]
+	[InlineData("WebContent.Remove", """{ "webContent": "5f0c2d0e000000000000000000000000" }""", "unknown_web_content", "webContent")]
+	[InlineData("WebContent.Action", """{ "webContent": "$", "action": "dance" }""", "unknown_action", "action")]
+	[InlineData("WebContent.Action", """{ "webContent": "$", "action": "postMessage" }""", "missing_field", "message")]
+	[InlineData("WebContent.Input", """{ "webContent": "$", "type": "mouseMove", "x": 1 }""", "missing_field", "y")]
+	[InlineData("WebContent.Input", """{ "webContent": "$", "type": "sing" }""", "invalid_value", "type")]
+	[InlineData("WebContent.Draw", """{ "webContent": "$", "width": 100, "height": 100 }""", "not_drawing", null)]
 	[InlineData("Overlay.Suggest", """{ "name": " ", "url": "https://a" }""", "missing_field", "name")]
 	[InlineData("Overlay.Suggest", """{ "name": "a", "url": "https://a", "visibilityRules": [{ "trigger": "inCombat" }] }""", "missing_field", "visibilityRules[0].action")]
 	public void WrongRequestsAreExplained(string function, string json, string error, string? field)
 	{
-		json = json.Replace("$", CreatePage("""{ "html": "" }"""));
+		json = json.Replace("$", CreateWebContent("""{ "html": "" }"""));
 
 		JsonObject answer = Call(function, json);
 
@@ -64,40 +65,40 @@ public sealed class IpcServiceTests : IpcTestBase
 		Assert.Equal(error, answer["error"]!.ToString());
 		Assert.Equal(field, answer["field"]?.ToString());
 		Assert.NotEmpty(answer["message"]!.ToString());
-		Assert.Single(Pages.Pages);
+		Assert.Single(WebContents.All);
 		Assert.Empty(Suggestions);
 	}
 
 	[RendererFact]
 	public void UnknownFieldsAreReported()
 	{
-		JsonObject answer = Call("Page.Create", """{ "html": "", "rotation": 5, "width": 800.0, "name": null, "window": { "visible": false, "shape": "round" } }""");
+		JsonObject answer = Call("WebContent.Create", """{ "html": "", "rotation": 5, "width": 800.0, "name": null, "window": { "visible": false, "shape": "round" } }""");
 
 		Assert.True((bool)answer["success"]!);
 		Assert.Equal("""["rotation","window.shape"]""", answer["ignoredFields"]!.ToJsonString());
 	}
 
 	[RendererFact]
-	public void PluginsOnlySeeTheirOwnPages()
+	public void PluginsOnlySeeTheirOwnWebContents()
 	{
-		string page = CreatePage("""{ "html": "" }""");
+		string webContent = CreateWebContent("""{ "html": "" }""");
 		IDalamudPluginInterface other = Dalamud.CreatePluginInterface("Other", "Other");
 
-		foreach (string function in new[] { "Page.Update", "Page.Action", "Page.GetTexture", "Page.Input", "Page.Remove" })
+		foreach (string function in new[] { "WebContent.Update", "WebContent.Action", "WebContent.GetTexture", "WebContent.Input", "WebContent.Remove" })
 		{
-			Assert.Equal("unknown_page", Call(function, $$"""{ "page": "{{page}}", "action": "reload" }""", other)["error"]!.ToString());
+			Assert.Equal("unknown_web_content", Call(function, $$"""{ "webContent": "{{webContent}}", "action": "reload" }""", other)["error"]!.ToString());
 		}
 
-		Assert.Single(Pages.Pages);
+		Assert.Single(WebContents.All);
 	}
 
 	[RendererFact]
 	public void PagesAreLimitedPerPlugin()
 	{
-		for (int i = 0; i < 20; i++) CreatePage("""{ "html": "" }""");
+		for (int i = 0; i < 20; i++) CreateWebContent("""{ "html": "" }""");
 
-		Assert.Equal("limit_reached", Call("Page.Create", """{ "html": "" }""")["error"]!.ToString());
-		Assert.True((bool)Call("Page.Create", """{ "html": "" }""", Dalamud.CreatePluginInterface("Other", "Other"))["success"]!);
+		Assert.Equal("limit_reached", Call("WebContent.Create", """{ "html": "" }""")["error"]!.ToString());
+		Assert.True((bool)Call("WebContent.Create", """{ "html": "" }""", Dalamud.CreatePluginInterface("Other", "Other"))["success"]!);
 	}
 
 	#endregion
@@ -109,9 +110,9 @@ public sealed class IpcServiceTests : IpcTestBase
 	{
 		Server.Page("/page", "text");
 		List<JsonObject> answers = Listen($"Permission.{PluginName}");
-		string page = CreatePage($$"""{ "url": "{{Server.Url("/page")}}", "window": {} }""");
-		List<JsonObject> events = Listen($"Page.Event.{page}");
-		DrawContent = () => Succeed("Page.Draw", $$"""{ "page": "{{page}}", "width": 300, "height": 200 }""");
+		string webContent = CreateWebContent($$"""{ "url": "{{Server.Url("/page")}}", "window": {} }""");
+		List<JsonObject> events = Listen($"WebContent.Event.{webContent}");
+		DrawContent = () => Succeed("WebContent.Draw", $$"""{ "webContent": "{{webContent}}", "width": 300, "height": 200 }""");
 
 		Run(0.6);
 		Assert.Equal("Test Plugin", Permissions.NextQuestion?.Name);
@@ -129,19 +130,37 @@ public sealed class IpcServiceTests : IpcTestBase
 	}
 
 	[RendererFact]
-	public void DeniedPluginsLoseTheirPages()
+	public void PluginsCanAskAgainAfterTheirAnswerWasRemoved()
 	{
 		Allow();
-		string page = CreatePage("""{ "html": "text", "window": {} }""");
-		List<JsonObject> events = Listen($"Page.Event.{page}");
+		CreateWebContent("""{ "html": "text", "window": {} }""");
+		List<JsonObject> answers = Listen($"Permission.{PluginName}");
+
+		Permissions.Remove(PluginName);
+
+		Assert.Equal("denied", Assert.Single(answers)["permission"]!.ToString());
+		Assert.Empty(WebContents.All);
+		Assert.Empty(WindowSystem.Windows);
+		Assert.Equal("undecided", Succeed("GetInfo", "{}")["permission"]!.ToString());
+
+		CreateWebContent("""{ "html": "text" }""");
+		Assert.Equal(PluginName, Permissions.NextQuestion?.InternalName);
+	}
+
+	[RendererFact]
+	public void DeniedPluginsLoseTheirWebContents()
+	{
+		Allow();
+		string webContent = CreateWebContent("""{ "html": "text", "window": {} }""");
+		List<JsonObject> events = Listen($"WebContent.Event.{webContent}");
 		WaitForEvent(events, "loaded");
 
 		Permissions.Set(new CallingPlugin(PluginName, "Test Plugin"), false);
 
 		Assert.Equal("denied", WaitForEvent(events, "permission")["permission"]!.ToString());
-		Assert.Empty(Pages.Pages);
+		Assert.Empty(WebContents.All);
 		Assert.Empty(WindowSystem.Windows);
-		Assert.Equal("permission_denied", Call("Page.Create", """{ "html": "" }""")["error"]!.ToString());
+		Assert.Equal("permission_denied", Call("WebContent.Create", """{ "html": "" }""")["error"]!.ToString());
 		Assert.Equal("permission_denied", Call("Overlay.Suggest", """{ "name": "a", "url": "https://a" }""")["error"]!.ToString());
 		Assert.Equal("denied", Succeed("GetInfo", "{}")["permission"]!.ToString());
 		Assert.Equal("denied", Succeed("RequestPermission", "{}")["permission"]!.ToString());
@@ -152,10 +171,10 @@ public sealed class IpcServiceTests : IpcTestBase
 	[RendererFact]
 	public void ClosedQuestionsOnlyComeBackOnRequest()
 	{
-		CreatePage("""{ "html": "" }""");
+		CreateWebContent("""{ "html": "" }""");
 		Permissions.Dismiss(Permissions.NextQuestion!);
 
-		CreatePage("""{ "html": "" }""");
+		CreateWebContent("""{ "html": "" }""");
 		Assert.Null(Permissions.NextQuestion);
 
 		Succeed("RequestPermission", "{}");
@@ -169,8 +188,8 @@ public sealed class IpcServiceTests : IpcTestBase
 	public void TheUserIsAskedOneQuestionAfterTheOther()
 	{
 		using PermissionWindow window = new(Permissions) { IsOpen = false };
-		CreatePage("""{ "html": "" }""");
-		Call("Page.Create", """{ "html": "" }""", Dalamud.CreatePluginInterface("Other", "Other"));
+		CreateWebContent("""{ "html": "" }""");
+		Call("WebContent.Create", """{ "html": "" }""", Dalamud.CreatePluginInterface("Other", "Other"));
 		Assert.True(window.IsOpen);
 
 		Vector2 position = default, size = default;
@@ -208,20 +227,20 @@ public sealed class IpcServiceTests : IpcTestBase
 	[RendererFact]
 	public void PagesOfUnloadedPluginsAreRemoved()
 	{
-		CreatePage("""{ "html": "" }""");
-		Call("Page.Create", """{ "html": "" }""", Dalamud.CreatePluginInterface("Other", "Other"));
+		CreateWebContent("""{ "html": "" }""");
+		Call("WebContent.Create", """{ "html": "" }""", Dalamud.CreatePluginInterface("Other", "Other"));
 
 		Dalamud.ReportPluginChange(PluginListInvalidationKind.Unloaded, PluginName);
 		Run(0.05);
-		Assert.Equal("Other", Assert.Single(Pages.Pages).Owner);
+		Assert.Equal("Other", Assert.Single(WebContents.All).Owner);
 		Assert.Equal("Other", Permissions.NextQuestion?.InternalName);
 
 		// Reported after the new version is already loaded
-		CreatePage("""{ "html": "" }""");
+		CreateWebContent("""{ "html": "" }""");
 		Dalamud.ReportPluginChange(PluginListInvalidationKind.Loaded, PluginName);
 		Dalamud.ReportPluginChange(PluginListInvalidationKind.Update, PluginName);
 		Run(0.05);
-		Assert.Equal(2, Pages.Pages.Count);
+		Assert.Equal(2, WebContents.All.Count);
 	}
 
 	[RendererFact]
@@ -242,26 +261,26 @@ public sealed class IpcServiceTests : IpcTestBase
 
 	#endregion
 
-	#region Pages
+	#region WebContents
 
 	[RendererFact]
 	public void LargeContentAndMessagesArrive()
 	{
 		Allow();
 		string text = new('\u00e4', 1_000_000);
-		string page = CreatePage(new JsonObject
+		string webContent = CreateWebContent(new JsonObject
 		{
 			["html"] = $"<meta charset='utf-8'><script>addEventListener('browsingway', e => browsingway.postMessage(e.detail))</script><!--{text}-->"
 		}.ToJsonString());
-		List<JsonObject> events = Listen($"Page.Event.{page}");
+		List<JsonObject> events = Listen($"WebContent.Event.{webContent}");
 		WaitForEvent(events, "loaded");
 
 		// Escaped it would be larger than the limit
 		string message = new('\u00e4', 170_000);
-		Succeed("Page.Action", new JsonObject { ["page"] = page, ["action"] = "postMessage", ["message"] = message }.ToJsonString());
+		Succeed("WebContent.Action", new JsonObject { ["webContent"] = webContent, ["action"] = "postMessage", ["message"] = message }.ToJsonString());
 
 		Assert.Equal(message, WaitForEvent(events, "message")["message"]!.ToString());
-		JsonObject answer = Call("Page.Action", new JsonObject { ["page"] = page, ["action"] = "postMessage", ["message"] = new string('a', 1_100_000) }.ToJsonString());
+		JsonObject answer = Call("WebContent.Action", new JsonObject { ["webContent"] = webContent, ["action"] = "postMessage", ["message"] = new string('a', 1_100_000) }.ToJsonString());
 		Assert.Equal("message", answer["field"]!.ToString());
 	}
 
@@ -269,14 +288,14 @@ public sealed class IpcServiceTests : IpcTestBase
 	public void WindowsShowThePageAndTakeInput()
 	{
 		Allow();
-		string page = CreatePage(
+		string webContent = CreateWebContent(
 			"""
 			{
 				"html": "<body style='margin: 0; background: white'>text<script>for (const e of ['mousedown', 'keydown']) addEventListener(e, () => browsingway.postMessage(e))</script>",
 				"window": { "x": 700, "y": 50, "width": 500, "height": 300, "locked": true }
 			}
 			""");
-		List<JsonObject> events = Listen($"Page.Event.{page}");
+		List<JsonObject> events = Listen($"WebContent.Event.{webContent}");
 		WaitForEvent(events, "loaded");
 		Run(0.5);
 
@@ -285,41 +304,41 @@ public sealed class IpcServiceTests : IpcTestBase
 		Run(0.3);
 		Click();
 		WaitUntil(() => events.Exists(e => e["message"]?.ToString() == "mousedown"), "the click has arrived");
-		Assert.True(Pages.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
+		Assert.True(WebContents.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
 		WaitUntil(() => events.Exists(e => e["message"]?.ToString() == "keydown"), "the key has arrived");
 
-		JsonObject texture = Succeed("Page.GetTexture", $$"""{ "page": "{{page}}" }""");
+		JsonObject texture = Succeed("WebContent.GetTexture", $$"""{ "webContent": "{{webContent}}" }""");
 		Assert.Equal((500, 300), ((int)texture["width"]!, (int)texture["height"]!));
 
 		// The keyboard belongs to the game as soon as the window is hidden
-		Succeed("Page.Update", $$"""{ "page": "{{page}}", "window": { "visible": false } }""");
+		Succeed("WebContent.Update", $$"""{ "webContent": "{{webContent}}", "window": { "visible": false } }""");
 		Run(0.1);
-		Assert.False(Pages.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
+		Assert.False(WebContents.HandleWndProc(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled);
 
-		Succeed("Page.Update", $$"""{ "page": "{{page}}", "window": null }""");
+		Succeed("WebContent.Update", $$"""{ "webContent": "{{webContent}}", "window": null }""");
 		Run(0.1);
 		Assert.Empty(WindowSystem.Windows);
-		Assert.Single(Pages.Pages);
+		Assert.Single(WebContents.All);
 	}
 
 	[RendererFact]
 	public void WindowsCanBeAddedLaterAndPlaced()
 	{
 		Allow();
-		string page = CreatePage("""{ "html": "<body style='background: white'>", "name": "Map" }""");
-		WaitUntil(() => (long)Succeed("Page.GetTexture", $$"""{ "page": "{{page}}" }""")["texture"]! != 0, "there is a picture");
+		string webContent = CreateWebContent("""{ "html": "<body style='background: white'>", "name": "Map" }""");
+		WaitUntil(() => (long)Succeed("WebContent.GetTexture", $$"""{ "webContent": "{{webContent}}" }""")["texture"]! != 0, "there is a picture");
 
-		Succeed("Page.Update", $$"""{ "page": "{{page}}", "window": { "placement": "anchored", "anchor": "bottomRight", "width": 25, "height": 50 } }""");
+		Succeed("WebContent.Update", $$"""{ "webContent": "{{webContent}}", "window": { "placement": "anchored", "anchor": "bottomRight", "width": 25, "height": 50 } }""");
 		Run(0.1);
 
-		PageWindow window = Assert.IsType<PageWindow>(Assert.Single(WindowSystem.Windows));
+		PluginWebContentWindow window = Assert.IsType<PluginWebContentWindow>(Assert.Single(WindowSystem.Windows));
 		Vector2 screen = ImGui.GetMainViewport().Size;
-		Assert.EndsWith($"###BrowsingwayPage-{PluginName}-Map", window.WindowName);
+		Assert.EndsWith($"###BrowsingwayWebContent-{PluginName}-Map", window.WindowName);
 		Assert.Equal(screen * new Vector2(0.75f, 0.5f), window.Position);
-		WaitUntil(() => Math.Abs((int)Succeed("Page.GetTexture", $$"""{ "page": "{{page}}" }""")["width"]! - screen.X / 4) < 2, "the page has the size of the window");
+		WaitUntil(() => Math.Abs((int)Succeed("WebContent.GetTexture", $$"""{ "webContent": "{{webContent}}" }""")["width"]! - screen.X / 4) < 2, "the page has the size of the window");
 
 		// Two windows can't share an ID
-		CreatePage("""{ "html": "", "name": "Map", "window": {} }""");
+		CreateWebContent("""{ "html": "", "name": "Map", "window": {} }""");
 		Assert.Equal(2, WindowSystem.Windows.Select(w => w.WindowName).Distinct().Count());
 		Run(0.1);
 	}
@@ -330,21 +349,21 @@ public sealed class IpcServiceTests : IpcTestBase
 		Allow();
 		for (int i = 0; i < 5; i++)
 		{
-			string page = CreatePage("""{ "html": "<body style='background: white'>", "window": {} }""");
+			string webContent = CreateWebContent("""{ "html": "<body style='background: white'>", "window": {} }""");
 			bool isDrawn = false;
-			DrawContent = () => isDrawn = (bool)Succeed("Page.Draw", $$"""{ "page": "{{page}}", "width": 300, "height": 200 }""")["drawn"]!;
+			DrawContent = () => isDrawn = (bool)Succeed("WebContent.Draw", $$"""{ "webContent": "{{webContent}}", "width": 300, "height": 200 }""")["drawn"]!;
 			WaitUntil(() => isDrawn, "the page is drawn");
 
 			DrawContent = () =>
 			{
-				Succeed("Page.Draw", $$"""{ "page": "{{page}}", "width": 300, "height": 200 }""");
-				Succeed("Page.Remove", $$"""{ "page": "{{page}}" }""");
+				Succeed("WebContent.Draw", $$"""{ "webContent": "{{webContent}}", "width": 300, "height": 200 }""");
+				Succeed("WebContent.Remove", $$"""{ "webContent": "{{webContent}}" }""");
 				DrawContent = null;
 			};
 			Run(0.1);
 		}
 
-		Assert.Empty(Pages.Pages);
+		Assert.Empty(WebContents.All);
 		Assert.Empty(WindowSystem.Windows);
 	}
 

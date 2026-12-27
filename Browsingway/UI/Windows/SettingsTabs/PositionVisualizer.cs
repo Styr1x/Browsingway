@@ -66,30 +66,27 @@ internal static class PositionVisualizer
 
 		// Draw overlay preview rectangle first (blue box showing where overlay will be)
 		// This is drawn before anchor points so anchors appear on top
-		if (positionMode != ScreenPositionMode.System)
+		// Calculate overlay bounds in visualizer space
+		var (overlayMin, overlayMax) = CalculateOverlayBounds(
+			positionMode, offsetXPercent, offsetYPercent, widthPercent, heightPercent,
+			cursorPos, vizWidth, vizHeight);
+
+		// Clamp to visualizer bounds for display
+		Vector2 clampedMin = Vector2.Clamp(overlayMin, cursorPos, cursorPos + new Vector2(vizWidth, vizHeight));
+		Vector2 clampedMax = Vector2.Clamp(overlayMax, cursorPos, cursorPos + new Vector2(vizWidth, vizHeight));
+
+		// Only draw if there's a visible area
+		if (clampedMax.X > clampedMin.X && clampedMax.Y > clampedMin.Y)
 		{
-			// Calculate overlay bounds in visualizer space
-			var (overlayMin, overlayMax) = CalculateOverlayBounds(
-				positionMode, offsetXPercent, offsetYPercent, widthPercent, heightPercent,
-				cursorPos, vizWidth, vizHeight);
-
-			// Clamp to visualizer bounds for display
-			Vector2 clampedMin = Vector2.Clamp(overlayMin, cursorPos, cursorPos + new Vector2(vizWidth, vizHeight));
-			Vector2 clampedMax = Vector2.Clamp(overlayMax, cursorPos, cursorPos + new Vector2(vizWidth, vizHeight));
-
-			// Only draw if there's a visible area
-			if (clampedMax.X > clampedMin.X && clampedMax.Y > clampedMin.Y)
-			{
-				drawList.AddRectFilled(clampedMin, clampedMax, colorOverlay);
-				drawList.AddRect(clampedMin, clampedMax, colorOverlayBorder, 0f, ImDrawFlags.None, 2f);
-			}
+			drawList.AddRectFilled(clampedMin, clampedMax, colorOverlay);
+			drawList.AddRect(clampedMin, clampedMax, colorOverlayBorder, 0f, ImDrawFlags.None, 2f);
 		}
 
 		// Track clicked anchor
 		ScreenPositionMode? clickedPosition = null;
 
-		// Draw anchor points (3x3 grid) - drawn after overlay so they appear on top
-		for (int row = 0; row < 3; row++)
+		// Draw anchor points (3x3 grid) - drawn after overlay so they appear on top. System windows are not attached to any of them.
+		for (int row = 0; row < 3 && positionMode != ScreenPositionMode.System; row++)
 		{
 			for (int col = 0; col < 3; col++)
 			{

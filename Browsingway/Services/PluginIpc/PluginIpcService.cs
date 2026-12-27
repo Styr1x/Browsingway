@@ -1,6 +1,6 @@
 using Browsingway.Common;
 using Browsingway.Common.Ipc;
-using Browsingway.Services.Pages;
+using Browsingway.Services.PluginIpc;
 using Browsingway.UI;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin;
@@ -9,17 +9,17 @@ using System.Numerics;
 using System.Reflection;
 using System.Text.Json.Nodes;
 
-namespace Browsingway.Services;
+namespace Browsingway.Services.PluginIpc;
 
 /// <summary>
 /// Functions for other plugins, see IPC_API.md. Within an API version things are only added, never changed.
 /// </summary>
-internal sealed class IpcService : IDisposable
+internal sealed class PluginIpcService : IDisposable
 {
 	private const int _apiVersion = 1;
-	private const int _maxPages = 20;
+	private const int _maxWebContents = 20;
 
-	private static readonly string[] _features = ["page.draw", "page.texture", "page.input", "page.html", "page.folder", "page.window", "overlay.suggest"];
+	private static readonly string[] _features = ["webContent.draw", "webContent.texture", "webContent.input", "webContent.html", "webContent.folder", "webContent.window", "overlay.suggest"];
 
 	private static readonly Dictionary<string, WindowPlacement> _placements = new()
 	{
@@ -73,17 +73,17 @@ internal sealed class IpcService : IDisposable
 	};
 
 	private readonly ServiceContainer _services;
-	private readonly WebPageManager _pages;
+	private readonly PluginWebContentManager _webContents;
 	private readonly PluginPermissions _permissions;
 	private readonly Action<OverlayConfiguration, string> _suggestOverlay;
 	private readonly List<ICallGateProvider> _functions = [];
 	private bool _isDisposed;
 
 	/// <param name="suggestOverlay">Shows a new overlay to the user, with the name of the plugin that suggests it.</param>
-	public IpcService(ServiceContainer services, WebPageManager pages, PluginPermissions permissions, Action<OverlayConfiguration, string> suggestOverlay)
+	public PluginIpcService(ServiceContainer services, PluginWebContentManager webContents, PluginPermissions permissions, Action<OverlayConfiguration, string> suggestOverlay)
 	{
 		_services = services;
-		_pages = pages;
+		_webContents = webContents;
 		_permissions = permissions;
 		_suggestOverlay = suggestOverlay;
 	}
@@ -101,13 +101,13 @@ internal sealed class IpcService : IDisposable
 		// Plugins check with GetInfo if we are there, usually while they are loaded in another thread
 		Register("GetInfo", GetInfo, needsPermission: false, anyThread: true);
 		Register("RequestPermission", RequestPermission, needsPermission: false);
-		Register("Page.Create", CreatePage);
-		Register("Page.Update", UpdatePage);
-		Register("Page.Action", RunAction);
-		Register("Page.Draw", DrawPage);
-		Register("Page.GetTexture", GetTexture);
-		Register("Page.Input", SendInput);
-		Register("Page.Remove", RemovePage);
+		Register("WebContent.Create", CreateWebContent);
+		Register("WebContent.Update", UpdateWebContent);
+		Register("WebContent.Action", RunAction);
+		Register("WebContent.Draw", DrawWebContent);
+		Register("WebContent.GetTexture", GetTexture);
+		Register("WebContent.Input", SendInput);
+		Register("WebContent.Remove", RemoveWebContent);
 		Register("Overlay.Suggest", SuggestOverlay);
 
 		SendMessage("Ready", new JsonObject { ["apiVersion"] = _apiVersion });
@@ -130,7 +130,7 @@ internal sealed class IpcService : IDisposable
 
 	#region Infrastructure
 
-	private delegate JsonObject? Handler(IpcRequest request, CallingPlugin caller);
+	private delegate JsonObject? Handler(PluginIpcRequest request, CallingPlugin caller);
 
 	private void Register(string name, Handler handler, bool needsPermission = true, bool anyThread = false)
 	{
@@ -145,18 +145,18 @@ internal sealed class IpcService : IDisposable
 		{
 			if (!anyThread && !_services.Framework.IsInFrameworkUpdateThread)
 			{
-				throw new IpcException("wrong_thread", "Call this function from the framework or draw thread");
+				throw new PluginIpcException("wrong_thread", "Call this function from the framework or draw thread");
 			}
 
 			// Dalamud always knows it for plugins
-			IExposedPlugin plugin = provider.GetContext()?.SourcePlugin ?? throw new IpcException("permission_denied", "Only plugins can use this function");
+			IExposedPlugin plugin = provider.GetContext()?.SourcePlugin ?? throw new PluginIpcException("permission_denied", "Only plugins can use this function");
 			CallingPlugin caller = new(plugin.InternalName, plugin.Name);
 			if (needsPermission && _permissions.Get(caller.InternalName) == PermissionState.Denied)
 			{
-				throw new IpcException("permission_denied", "The user doesn't allow this plugin to show web content");
+				throw new PluginIpcException("permission_denied", "The user doesn't allow this plugin to show web content");
 			}
 
-			IpcRequest request = IpcRequest.Parse(json);
+			PluginIpcRequest request = PluginIpcRequest.Parse(json);
 			JsonObject answer = handler(request, caller) ?? [];
 			answer.Insert(0, "success", true);
 
@@ -164,7 +164,7 @@ internal sealed class IpcService : IDisposable
 			if (ignoredFields.Length > 0) answer["ignoredFields"] = new JsonArray([.. ignoredFields.Select(f => (JsonNode)f)]);
 			return answer.ToJsonString();
 		}
-		catch (IpcException e)
+		catch (PluginIpcException e)
 		{
 			JsonObject answer = new() { ["success"] = false, ["error"] = e.Code, ["message"] = e.Message };
 			if (e.FieldName != null) answer["field"] = e.FieldName;
@@ -201,7 +201,7 @@ internal sealed class IpcService : IDisposable
 			foreach (string plugin in plugins)
 			{
 				_permissions.Withdraw(plugin);
-				_pages.RemoveAll(plugin);
+				_webContents.RemoveAll(plugin);
 			}
 		});
 	}
@@ -210,7 +210,7 @@ internal sealed class IpcService : IDisposable
 
 	#region Permission
 
-	private JsonObject GetInfo(IpcRequest request, CallingPlugin caller) => new()
+	private JsonObject GetInfo(PluginIpcRequest request, CallingPlugin caller) => new()
 	{
 		["apiVersion"] = _apiVersion,
 		["pluginVersion"] = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3),
@@ -218,7 +218,7 @@ internal sealed class IpcService : IDisposable
 		["permission"] = GetPermission(caller.InternalName)
 	};
 
-	private JsonObject RequestPermission(IpcRequest request, CallingPlugin caller)
+	private JsonObject RequestPermission(PluginIpcRequest request, CallingPlugin caller)
 	{
 		_permissions.Ask(caller, isExplicit: true);
 		return new JsonObject { ["permission"] = GetPermission(caller.InternalName) };
@@ -229,110 +229,111 @@ internal sealed class IpcService : IDisposable
 	private void OnPermissionChanged(string internalName)
 	{
 		bool isGranted = _permissions.Get(internalName) == PermissionState.Granted;
-		if (isGranted) _pages.OnAllowed(internalName);
+		if (isGranted) _webContents.OnAllowed(internalName);
 
-		string permission = GetPermission(internalName);
-		foreach (WebPage page in _pages.Pages.Where(p => p.Owner == internalName).ToArray())
+		// Removed answers are reported as "denied" too: the plugin loses its web contents either way, but may ask again
+		string permission = isGranted ? "granted" : "denied";
+		foreach (PluginWebContent webContent in _webContents.All.Where(p => p.Owner == internalName).ToArray())
 		{
-			page.RaiseEvent(new JsonObject { ["event"] = "permission", ["permission"] = permission });
+			webContent.RaiseEvent(new JsonObject { ["event"] = "permission", ["permission"] = permission });
 		}
 
-		if (!isGranted) _pages.RemoveAll(internalName);
+		if (!isGranted) _webContents.RemoveAll(internalName);
 		SendMessage($"Permission.{internalName}", new JsonObject { ["permission"] = permission });
 	}
 
 	#endregion
 
-	#region Pages
+	#region Web contents
 
-	private JsonObject CreatePage(IpcRequest request, CallingPlugin caller)
+	private JsonObject CreateWebContent(PluginIpcRequest request, CallingPlugin caller)
 	{
-		WebPageOptions options = ReadOptions(request, new WebPageOptions());
-		if (options is { Url: null, Html: null, Folder: null }) throw IpcException.Missing("url");
+		PluginWebContentOptions options = ReadOptions(request, new PluginWebContentOptions());
+		if (options is { Url: null, Html: null, Folder: null }) throw PluginIpcException.Missing("url");
 
-		if (_pages.Pages.Count(p => p.Owner == caller.InternalName) >= _maxPages)
+		if (_webContents.All.Count(p => p.Owner == caller.InternalName) >= _maxWebContents)
 		{
-			throw new IpcException("limit_reached", $"A plugin can have {_maxPages} pages");
+			throw new PluginIpcException("limit_reached", $"A plugin can have {_maxWebContents} web contents");
 		}
 
 		_permissions.Ask(caller, isExplicit: false);
-		WebPage page = _pages.Create(caller.InternalName, options);
-		string id = page.Id.ToString("N");
-		page.EventRaised += data => SendMessage($"Page.Event.{id}", data);
-		return new JsonObject { ["page"] = id };
+		PluginWebContent webContent = _webContents.Create(caller.InternalName, options);
+		string id = webContent.Id.ToString("N");
+		webContent.EventRaised += data => SendMessage($"WebContent.Event.{id}", data);
+		return new JsonObject { ["webContent"] = id };
 	}
 
-	private JsonObject? UpdatePage(IpcRequest request, CallingPlugin caller)
+	private JsonObject? UpdateWebContent(PluginIpcRequest request, CallingPlugin caller)
 	{
-		WebPage page = GetPage(request, caller);
-		_pages.Update(page, ReadOptions(request, page.Options));
+		PluginWebContent webContent = GetWebContent(request, caller);
+		_webContents.Update(webContent, ReadOptions(request, webContent.Options));
 		return null;
 	}
 
-	private JsonObject? RemovePage(IpcRequest request, CallingPlugin caller)
+	private JsonObject? RemoveWebContent(PluginIpcRequest request, CallingPlugin caller)
 	{
-		_pages.Remove(GetPage(request, caller));
+		_webContents.Remove(GetWebContent(request, caller));
 		return null;
 	}
 
-	private JsonObject? RunAction(IpcRequest request, CallingPlugin caller)
+	private JsonObject? RunAction(PluginIpcRequest request, CallingPlugin caller)
 	{
-		WebPage page = GetPage(request, caller);
-		string action = request.GetString("action") ?? throw IpcException.Missing("action");
+		PluginWebContent webContent = GetWebContent(request, caller);
+		string action = request.GetString("action") ?? throw PluginIpcException.Missing("action");
 		switch (action)
 		{
 			case "navigate":
-				page.Navigate(ReadUrl(request) ?? throw IpcException.Missing("url"));
+				webContent.Navigate(ReadUrl(request) ?? throw PluginIpcException.Missing("url"));
 				break;
 			case "reload":
-				page.Reload(request.GetBool("ignoreCache") ?? false);
+				webContent.Reload(request.GetBool("ignoreCache") ?? false);
 				break;
 			case "back":
-				page.GoBack();
+				webContent.GoBack();
 				break;
 			case "forward":
-				page.GoForward();
+				webContent.GoForward();
 				break;
 			case "executeJs":
-				page.ExecuteJs(request.GetString("js", PageContent.MaxLength) ?? throw IpcException.Missing("js"));
+				webContent.ExecuteJs(request.GetString("js", PluginContentConstants.MaxLength) ?? throw PluginIpcException.Missing("js"));
 				break;
 			case "postMessage":
-				if (!request.Contains("message")) throw IpcException.Missing("message");
+				if (!request.Contains("message")) throw PluginIpcException.Missing("message");
 
 				JsonNode? message = request.GetNode("message");
-				if (message?.ToJsonString().Length > PageContent.MaxLength) throw IpcException.Invalid("message", "at most 1 MB long");
-				page.PostMessage(message);
+				if (message?.ToJsonString().Length > PluginContentConstants.MaxLength) throw PluginIpcException.Invalid("message", "at most 1 MB long");
+				webContent.PostMessage(message);
 				break;
 			case "openDevTools":
-				page.OpenDevTools();
+				webContent.OpenDevTools();
 				break;
 			default:
-				throw new IpcException("unknown_action", $"There is no action {action}", "action");
+				throw new PluginIpcException("unknown_action", $"There is no action {action}", "action");
 		}
 
 		return null;
 	}
 
-	private JsonObject DrawPage(IpcRequest request, CallingPlugin caller)
+	private JsonObject DrawWebContent(PluginIpcRequest request, CallingPlugin caller)
 	{
-		WebPage page = GetPage(request, caller);
-		float width = request.GetFloat("width", float.MinValue, float.MaxValue) ?? throw IpcException.Missing("width");
-		float height = request.GetFloat("height", float.MinValue, float.MaxValue) ?? throw IpcException.Missing("height");
+		PluginWebContent webContent = GetWebContent(request, caller);
+		float width = request.GetFloat("width", float.MinValue, float.MaxValue) ?? throw PluginIpcException.Missing("width");
+		float height = request.GetFloat("height", float.MinValue, float.MaxValue) ?? throw PluginIpcException.Missing("height");
 		float opacity = request.GetFloat("opacity", 0, 100) ?? 100;
 		bool hasInput = request.GetBool("input") ?? true;
 
 		// ImGui would crash the game
-		if (!ImGui.GetCurrentContext().WithinFrameScope) throw new IpcException("not_drawing", "Call this function while you draw your window");
+		if (!ImGui.GetCurrentContext().WithinFrameScope) throw new PluginIpcException("not_drawing", "Call this function while you draw your window");
 
 		// Without permission there is nothing that could handle the input
 		hasInput &= _permissions.Get(caller.InternalName) == PermissionState.Granted;
-		PageDrawResult result = page.Draw(new Vector2(width, height), opacity / 100, hasInput);
+		WebContentDrawResult result = webContent.Draw(new Vector2(width, height), opacity / 100, hasInput);
 		return new JsonObject { ["drawn"] = result.IsDrawn, ["hovered"] = result.IsHovered, ["focused"] = result.HasFocus };
 	}
 
-	private JsonObject GetTexture(IpcRequest request, CallingPlugin caller)
+	private JsonObject GetTexture(PluginIpcRequest request, CallingPlugin caller)
 	{
-		ImGuiSharedTexture? texture = GetPage(request, caller).GetTexture();
+		ImGuiSharedTexture? texture = GetWebContent(request, caller).GetTexture();
 		return new JsonObject
 		{
 			["texture"] = texture?.Id.Handle ?? 0,
@@ -341,76 +342,76 @@ internal sealed class IpcService : IDisposable
 		};
 	}
 
-	private JsonObject? SendInput(IpcRequest request, CallingPlugin caller)
+	private JsonObject? SendInput(PluginIpcRequest request, CallingPlugin caller)
 	{
-		WebPage page = GetPage(request, caller);
-		string type = request.GetString("type") ?? throw IpcException.Missing("type");
+		PluginWebContent webContent = GetWebContent(request, caller);
+		string type = request.GetString("type") ?? throw PluginIpcException.Missing("type");
 		switch (type)
 		{
 			case "mouseMove":
-				page.SendMouse(ReadPosition(request));
+				webContent.SendMouse(ReadPosition(request));
 				break;
 			case "mouseDown":
 				MouseButton down = request.GetChoice("button", _mouseButtons) ?? MouseButton.Primary;
 				bool isDoubleClick = request.GetInt("clicks", 1, 2) == 2;
-				page.SendMouse(ReadPosition(request), down: down, doubleClicked: isDoubleClick ? down : MouseButton.None);
+				webContent.SendMouse(ReadPosition(request), down: down, doubleClicked: isDoubleClick ? down : MouseButton.None);
 				break;
 			case "mouseUp":
-				page.SendMouse(ReadPosition(request), up: request.GetChoice("button", _mouseButtons) ?? MouseButton.Primary);
+				webContent.SendMouse(ReadPosition(request), up: request.GetChoice("button", _mouseButtons) ?? MouseButton.Primary);
 				break;
 			case "mouseWheel":
-				page.SendMouse(ReadPosition(request), wheel: new Vector2(request.GetFloat("deltaX", -1000, 1000) ?? 0, request.GetFloat("deltaY", -1000, 1000) ?? 0));
+				webContent.SendMouse(ReadPosition(request), wheel: new Vector2(request.GetFloat("deltaX", -1000, 1000) ?? 0, request.GetFloat("deltaY", -1000, 1000) ?? 0));
 				break;
 			case "mouseLeave":
-				page.SendMouse(Vector2.Zero, isLeaving: true);
+				webContent.SendMouse(Vector2.Zero, isLeaving: true);
 				break;
 			case "focus":
-				page.SetKeyboardFocus(request.GetBool("focused") ?? throw IpcException.Missing("focused"));
+				webContent.SetKeyboardFocus(request.GetBool("focused") ?? throw PluginIpcException.Missing("focused"));
 				break;
 			case "text":
-				page.InsertText(request.GetString("text", PageContent.MaxLength) ?? throw IpcException.Missing("text"));
+				webContent.InsertText(request.GetString("text", PluginContentConstants.MaxLength) ?? throw PluginIpcException.Missing("text"));
 				break;
 			default:
-				throw IpcException.Invalid("type", "one of mouseMove, mouseDown, mouseUp, mouseWheel, mouseLeave, focus, text");
+				throw PluginIpcException.Invalid("type", "one of mouseMove, mouseDown, mouseUp, mouseWheel, mouseLeave, focus, text");
 		}
 
 		return null;
 	}
 
-	private WebPage GetPage(IpcRequest request, CallingPlugin caller)
+	private PluginWebContent GetWebContent(PluginIpcRequest request, CallingPlugin caller)
 	{
-		string id = request.GetString("page") ?? throw IpcException.Missing("page");
-		return Guid.TryParse(id, out Guid guid) && _pages.Find(guid) is { } page && page.Owner == caller.InternalName
-			? page
-			: throw new IpcException("unknown_page", "The page doesn't exist", "page");
+		string id = request.GetString("webContent") ?? throw PluginIpcException.Missing("webContent");
+		return Guid.TryParse(id, out Guid guid) && _webContents.Find(guid) is { } webContent && webContent.Owner == caller.InternalName
+			? webContent
+			: throw new PluginIpcException("unknown_web_content", "The web content doesn't exist", "webContent");
 	}
 
-	private static Vector2 ReadPosition(IpcRequest request) => new(
-		request.GetFloat("x", -100_000, 100_000) ?? throw IpcException.Missing("x"),
-		request.GetFloat("y", -100_000, 100_000) ?? throw IpcException.Missing("y"));
+	private static Vector2 ReadPosition(PluginIpcRequest request) => new(
+		request.GetFloat("x", -100_000, 100_000) ?? throw PluginIpcException.Missing("x"),
+		request.GetFloat("y", -100_000, 100_000) ?? throw PluginIpcException.Missing("y"));
 
 	#endregion
 
 	#region Options
 
 	/// <summary>
-	/// Reads the options of a page, fields that are not given keep their current value.
+	/// Reads the options of a web content, fields that are not given keep their current value.
 	/// </summary>
-	private static WebPageOptions ReadOptions(IpcRequest request, WebPageOptions current)
+	private static PluginWebContentOptions ReadOptions(PluginIpcRequest request, PluginWebContentOptions current)
 	{
 		string? url = ReadUrl(request);
-		string? html = request.GetString("html", PageContent.MaxLength);
+		string? html = request.GetString("html", PluginContentConstants.MaxHtmlLength);
 		string? folder = request.GetString("folder");
 		string[] contents = new[] { url != null ? "url" : null, html != null ? "html" : null, folder != null ? "folder" : null }.OfType<string>().ToArray();
-		if (contents.Length > 1) throw IpcException.Invalid(contents[1], $"left out, because there is already {contents[0]}");
-		if (folder != null && (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder))) throw IpcException.Invalid("folder", "the full path of an existing directory");
+		if (contents.Length > 1) throw PluginIpcException.Invalid(contents[1], $"left out, because there is already {contents[0]}");
+		if (folder != null && (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder))) throw PluginIpcException.Invalid("folder", "the full path of an existing directory");
 
 		if (contents.Length > 0) current = current with { Url = url, Html = html, Folder = folder };
 
-		WebPageWindowOptions? window = current.Window;
+		PluginWebContentWindowOptions? window = current.Window;
 		if (request.GetObject("window") is { } windowRequest)
 		{
-			window = ReadWindow(windowRequest, window ?? new WebPageWindowOptions());
+			window = ReadWindow(windowRequest, window ?? new PluginWebContentWindowOptions());
 		}
 		else if (request.Contains("window"))
 		{
@@ -421,20 +422,20 @@ internal sealed class IpcService : IDisposable
 		return current with
 		{
 			Name = request.GetString("name", 100) ?? current.Name,
-			Width = request.GetInt("width", 1, WebPage.MaxSize) ?? current.Width,
-			Height = request.GetInt("height", 1, WebPage.MaxSize) ?? current.Height,
+			Width = request.GetInt("width", 1, PluginWebContent.MaxSize) ?? current.Width,
+			Height = request.GetInt("height", 1, PluginWebContent.MaxSize) ?? current.Height,
 			Zoom = ReadZoom(request) ?? current.Zoom,
 			Framerate = ReadFramerate(request) ?? current.Framerate,
 			Muted = request.GetBool("muted") ?? current.Muted,
 			Transparent = request.GetBool("transparent") ?? current.Transparent,
 			Paused = request.GetBool("paused") ?? current.Paused,
-			Css = request.GetString("css", PageContent.MaxLength) ?? current.Css,
-			Js = request.GetString("js", PageContent.MaxLength) ?? current.Js,
+			Css = request.GetString("css", PluginContentConstants.MaxLength) ?? current.Css,
+			Js = request.GetString("js", PluginContentConstants.MaxLength) ?? current.Js,
 			Window = window
 		};
 	}
 
-	private static WebPageWindowOptions ReadWindow(IpcRequest request, WebPageWindowOptions current)
+	private static PluginWebContentWindowOptions ReadWindow(PluginIpcRequest request, PluginWebContentWindowOptions current)
 	{
 		WindowPlacement placement = request.GetChoice("placement", _placements) ?? current.Placement;
 		if (placement != current.Placement)
@@ -445,7 +446,7 @@ internal sealed class IpcService : IDisposable
 
 		bool isFree = placement == WindowPlacement.Free;
 		float maxPosition = isFree ? 100_000 : 100;
-		float maxSize = isFree ? WebPage.MaxSize : 100;
+		float maxSize = isFree ? PluginWebContent.MaxSize : 100;
 		return current with
 		{
 			Placement = placement,
@@ -462,34 +463,34 @@ internal sealed class IpcService : IDisposable
 		};
 	}
 
-	private static string? ReadUrl(IpcRequest request)
+	private static string? ReadUrl(PluginIpcRequest request)
 	{
 		if (request.GetString("url", 10_000) is not { } url) return null;
 
 		return Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
 			? url
-			: throw IpcException.Invalid("url", "an http or https address");
+			: throw PluginIpcException.Invalid("url", "an http or https address");
 	}
 
-	private static float? ReadZoom(IpcRequest request) => request.GetFloat("zoom", 10, 500);
+	private static float? ReadZoom(PluginIpcRequest request) => request.GetFloat("zoom", 10, 500);
 
-	private static int? ReadFramerate(IpcRequest request) => request.GetInt("framerate", 1, 144);
+	private static int? ReadFramerate(PluginIpcRequest request) => request.GetInt("framerate", 1, 144);
 
 	#endregion
 
 	#region Overlays
 
-	private JsonObject? SuggestOverlay(IpcRequest request, CallingPlugin caller)
+	private JsonObject? SuggestOverlay(PluginIpcRequest request, CallingPlugin caller)
 	{
 		string name = request.GetString("name", 100) ?? "";
 		OverlayConfiguration overlay = new()
 		{
-			Name = name.Trim().Length > 0 ? name : throw IpcException.Missing("name"),
-			Url = ReadUrl(request) ?? throw IpcException.Missing("url")
+			Name = name.Trim().Length > 0 ? name : throw PluginIpcException.Missing("name"),
+			Url = ReadUrl(request) ?? throw PluginIpcException.Missing("url")
 		};
 		if (request.GetObject("window") is { } window)
 		{
-			WebPageWindowOptions options = ReadWindow(window, new WebPageWindowOptions());
+			PluginWebContentWindowOptions options = ReadWindow(window, new PluginWebContentWindowOptions());
 			options.ApplyTo(overlay);
 			if (options.Placement != WindowPlacement.Anchored)
 			{
@@ -501,15 +502,15 @@ internal sealed class IpcService : IDisposable
 		overlay.Zoom = ReadZoom(request) ?? overlay.Zoom;
 		overlay.Framerate = ReadFramerate(request) ?? overlay.Framerate;
 		overlay.Muted = request.GetBool("muted") ?? overlay.Muted;
-		overlay.CustomCss = request.GetString("css", PageContent.MaxLength) ?? overlay.CustomCss;
-		overlay.CustomJs = request.GetString("js", PageContent.MaxLength) ?? overlay.CustomJs;
+		overlay.CustomCss = request.GetString("css", PluginContentConstants.MaxLength) ?? overlay.CustomCss;
+		overlay.CustomJs = request.GetString("js", PluginContentConstants.MaxLength) ?? overlay.CustomJs;
 		overlay.BaseVisibility = request.GetChoice("visibility", _visibilities) ?? overlay.BaseVisibility;
-		foreach (IpcRequest rule in request.GetObjects("visibilityRules"))
+		foreach (PluginIpcRequest rule in request.GetObjects("visibilityRules"))
 		{
 			overlay.VisibilityRules.Add(new VisibilityRule
 			{
-				Trigger = rule.GetChoice("trigger", _triggers) ?? throw IpcException.Missing(rule.GetPath("trigger")),
-				Action = rule.GetChoice("action", _actions) ?? throw IpcException.Missing(rule.GetPath("action")),
+				Trigger = rule.GetChoice("trigger", _triggers) ?? throw PluginIpcException.Missing(rule.GetPath("trigger")),
+				Action = rule.GetChoice("action", _actions) ?? throw PluginIpcException.Missing(rule.GetPath("action")),
 				Enabled = rule.GetBool("enabled") ?? true,
 				Negated = rule.GetBool("negated") ?? false,
 				DelaySeconds = rule.GetInt("delay", 0, 3600) ?? 0
