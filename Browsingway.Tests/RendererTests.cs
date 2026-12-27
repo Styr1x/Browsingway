@@ -305,6 +305,46 @@ public sealed partial class RendererTests : IDisposable
 
 		Assert.Contains(_server.Url("/debug-me"), pages);
 	}
+
+	/// <summary>
+	/// Overlays from websites connect to ACT that way.
+	/// </summary>
+	[RendererTheory]
+	[InlineData(PageKind.Overlay, true)]
+	[InlineData(PageKind.Plugin, true)]
+	[InlineData(PageKind.BrowserTab, false)]
+	public async Task OnlyWebsitesInTheBrowserCantReachLocalPrograms(PageKind kind, bool isAllowed)
+	{
+		OverlayState CreateState(string url) => new()
+		{
+			Guid = _guid.ToByteArray(), Id = $"Local-{kind}", Url = url, Width = 400, Height = 300, Framerate = 60, Zoom = 100, CustomCss = "", CustomJs = "",
+			Kind = kind, Transparent = true
+		};
+		string start = _server.Url($"/start-{kind}");
+		_server.Page($"/start-{kind}", "<script>fetch('/started')</script>");
+		_ = _fixture.Rpc.SyncOverlays([CreateState(start)]);
+		_fixture.WaitUntil(() => _server.Hits("/started") == 1, "the first page is open");
+
+		using FakeWebsite website = await FakeWebsite.Attach(_fixture.RemoteDebuggingPort, start,
+			$$"""
+			<script>
+			fetch('{{_server.Url("/act-http")}}', { mode: 'no-cors' }).catch(() => fetch('/http-failed'));
+			new WebSocket('{{_server.Url("/act-ws").Replace("http", "ws")}}').onerror = () => fetch('/ws-failed');
+			</script>
+			""");
+		_ = _fixture.Rpc.SyncOverlays([CreateState(FakeWebsite.Url)]);
+
+		if (isAllowed)
+		{
+			_fixture.WaitUntil(() => _server.Hits("/act-http") == 1 && _server.Hits("/act-ws") == 1, "the program gets both requests");
+		}
+		else
+		{
+			// The website gets an error instead of waiting forever
+			_fixture.WaitUntil(() => website.Hits("/http-failed") == 1 && website.Hits("/ws-failed") == 1, "the website knows that it failed");
+			Assert.Equal((0, 0), (_server.Hits("/act-http"), _server.Hits("/act-ws")));
+		}
+	}
 #endif
 
 	private void Track() => _fixture.Rpc.UrlChanged += OnUrlChanged;

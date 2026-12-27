@@ -107,6 +107,8 @@ At the start of your plugin, call `GetInfo` once: if it works, Browsingway is al
 
 Cookies, logins and storage of your pages are shared between your own pages, but not with other plugins, the overlays or the browser of the user.
 
+Your pages may connect to programs on the same PC and in the local network, e.g. `http://localhost:8080`. For `fetch` the program has to allow it with CORS headers, as usual.
+
 ## Compatibility
 
 - Within an API version things are only added. New fields are optional, leaving them out keeps the old behavior.

@@ -142,6 +142,9 @@ internal class Overlay : IDisposable
 		_browser.RenderHandler = RenderHandler;
 		_browser.MenuHandler = new CefMenuHandler();
 
+		// Overlays and pages of plugins were chosen on purpose, but the browser can end up on any website
+		_browser.PermissionHandler = new LocalAccessHandler(_kind != PageKind.BrowserTab);
+
 		var displayHandler = new DisplayHandler();
 		displayHandler.TitleChanged += (_, title) => TitleChanged?.Invoke(this, title);
 		if (_kind == PageKind.BrowserTab)
