@@ -140,7 +140,8 @@ public static class VisibilityEvaluator
 		return action switch
 		{
 			VisibilityAction.Show => BaseVisibility.Visible,
-			VisibilityAction.Hide => BaseVisibility.Hidden,
+			// Hidden overlays are running, nobody expects that hiding starts one
+			VisibilityAction.Hide => current == BaseVisibility.Disabled ? current : BaseVisibility.Hidden,
 			VisibilityAction.Enable => current == BaseVisibility.Disabled ? BaseVisibility.Visible : current,
 			VisibilityAction.Disable => BaseVisibility.Disabled,
 			_ => current

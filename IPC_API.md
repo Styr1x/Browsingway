@@ -276,7 +276,7 @@ Held modifier keys are added automatically.
 | Field of a rule | Type   | Required | Default | Description                                  |
 |-----------------|--------|----------|---------|----------------------------------------------|
 | `trigger`       | string | Yes      |         | `actAvailable`, `inCombat`, `inPvp`, `inDuty` or `loggedIn`. |
-| `action`        | string | Yes      |         | `show`, `hide`, `enable` or `disable`.       |
+| `action`        | string | Yes      |         | `show`, `hide`, `enable` or `disable`. `hide` doesn't start a disabled overlay, `enable` doesn't show a hidden one. |
 | `enabled`       | bool   | No       | true    |                                              |
 | `negated`       | bool   | No       | false   | Applies if the trigger is **not** the case.  |
 | `delay`         | int    | No       | 0       | Seconds until the rule applies.              |

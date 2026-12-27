@@ -86,10 +86,10 @@ http://proxy.iinact.com/overlay/cactbot/ui/raidboss/raidboss.html?OVERLAY_WS=ws:
 
 ### Showing them only when you need them
 
-In 1.x these were the "ACT/IINACT optimizations", "Hide out of combat" and so on. They are [visibility rules](#visibility-rules) now. Two rules are enough for most overlays, in this order:
+In 1.x these were the "ACT/IINACT optimizations", "Hide out of combat" and so on. They are [visibility rules](#visibility-rules) now. Two rules are enough for most overlays:
 
-1. If NOT **In Combat** then **Hide** after 10 sec
-2. If NOT **Act Available** then **Disable**
+- If NOT **Act Available** then **Disable**
+- If NOT **In Combat** then **Hide** after 10 sec
 
 The overlay disappears 10 seconds after a fight, and only runs together with ACT or IINACT. Use **In Duty** instead of **In Combat** for timelines and callouts, you want to see them before the fight starts.
 
@@ -124,8 +124,8 @@ Browsingway starts with the **Base Visibility** and goes through the rules from 
 | Action      | Effect                                                              |
 |-------------|---------------------------------------------------------------------|
 | **Show**    | Always visible, also starts a disabled overlay                      |
-| **Hide**    | Always hidden. Careful: this also starts a disabled overlay         |
-| **Enable**  | Only starts a disabled overlay, a hidden one stays hidden           |
+| **Hide**    | Hides a visible overlay, a disabled one stays disabled              |
+| **Enable**  | Makes a disabled overlay visible, a hidden one stays hidden         |
 | **Disable** | Always disabled                                                     |
 
 | Trigger           | Applies                                                                        |
@@ -145,12 +145,13 @@ Browsingway starts with the **Base Visibility** and goes through the rules from 
 | Only in combat                         | Visible         | If NOT **In Combat** then **Hide**                                                         |
 | In a duty **or** in combat             | Hidden          | 1. If **In Duty** then **Show**<br>2. If **In Combat** then **Show**                       |
 | In a duty **and** in combat            | Visible         | 1. If NOT **In Duty** then **Hide**<br>2. If NOT **In Combat** then **Hide**               |
-| Only in combat, and only with ACT      | Visible         | 1. If NOT **In Combat** then **Hide**<br>2. If NOT **Act Available** then **Disable**      |
+| Only in combat, and only with ACT      | Visible         | 1. If NOT **Act Available** then **Disable**<br>2. If NOT **In Combat** then **Hide**      |
 | Music, but not on the title screen     | Visible         | If NOT **Logged In** then **Disable**                                                      |
 
 ### Common mistakes
 
-- **The overlay runs although it should be disabled**: a **Hide** or **Show** comes after the **Disable**. Move **Disable** to the end.
+- **The overlay runs although it should be disabled**: a **Show** or **Enable** comes after the **Disable**. Move **Disable** below them.
+- **The overlay is visible although it should be hidden**: an **Enable** or **Show** comes after the **Hide**. Move **Hide** below them.
 - **The overlay never disappears**: a rule does nothing if it doesn't apply, it is not reversed. "If **In Combat** then **Show**" needs **Hidden** as Base Visibility, or use "If NOT **In Combat** then **Hide**".
 - **You still hear a hidden overlay**: use **Disable** instead of **Hide**, or turn on **Muted**.
 - **The overlay needs a moment to appear**: it was disabled and has to load first. Use **Hide** if it has to be there immediately.
