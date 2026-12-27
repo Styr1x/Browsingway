@@ -3,6 +3,8 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Style;
 using Newtonsoft.Json;
 using System.Diagnostics;
+using System.Drawing;
+using System.Numerics;
 using System.Windows.Forms;
 using TerraFX.Interop.DirectX;
 
@@ -43,9 +45,12 @@ internal static unsafe class Program
 
 		PluginHost plugins = new(dalamud);
 		ControlPanel panel = new(dalamud, plugins);
+		using Bitmap backdropImage = Backdrop.Create();
+		(ImTextureID backdrop, _) = window.LoadImage(backdropImage);
 		window.Attach(Path.Combine(_dataDir, "imgui.ini"), () =>
 		{
 			dalamud.Update();
+			ImGui.GetBackgroundDrawList().AddImage(backdrop, Vector2.Zero, ImGui.GetIO().DisplaySize);
 			if (!panel.IsUiHidden)
 			{
 				Fake.Raise(dalamud.UiBuilder, "Draw");

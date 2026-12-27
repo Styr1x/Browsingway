@@ -74,7 +74,7 @@ internal sealed unsafe class GameWindow : Form
 				() => _swapChain->ResizeBuffers(0, (uint)ClientSize.Width, (uint)ClientSize.Height, DXGI_FORMAT.DXGI_FORMAT_UNKNOWN, 0).ThrowIfFailed());
 		}
 
-		// Colored background to see what is transparent
+		// Covered by the backdrop
 		ID3D11Texture2D* backBuffer = GetBackBuffer();
 		ID3D11RenderTargetView* target;
 		Device->CreateRenderTargetView((ID3D11Resource*)backBuffer, null, &target).ThrowIfFailed();
@@ -99,6 +99,11 @@ internal sealed unsafe class GameWindow : Form
 	public (ImTextureID Handle, Action Release) LoadImage(string path)
 	{
 		using Bitmap bitmap = new(path);
+		return LoadImage(bitmap);
+	}
+
+	public (ImTextureID Handle, Action Release) LoadImage(Bitmap bitmap)
+	{
 		BitmapData pixels = bitmap.LockBits(new Rectangle(Point.Empty, bitmap.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
 		try
 		{
