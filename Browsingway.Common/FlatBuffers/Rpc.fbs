@@ -26,4 +26,10 @@ table RpcCall(fs_serializer) {
     OpenTab: OpenTabMessage;
     Favicon: FaviconMessage;
     NavigationBlocked: NavigationBlockedMessage;
+    PageEvent: PageEventMessage;
+
+    // Plugin -> Renderer, pages of other plugins
+    PageContent: PageContentMessage;
+    ExecuteJs: ExecuteJsMessage;
+    InsertText: InsertTextMessage;
 }

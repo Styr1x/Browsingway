@@ -24,7 +24,7 @@ public sealed unsafe class ReducedRightsTests : IDisposable
 			new OverlayState
 			{
 				Guid = Guid.NewGuid().ToByteArray(), Id = "Rights", Url = _server.Url("/page"), Width = 300, Height = 300,
-				Framerate = 30, Zoom = 100, CustomCss = "", CustomJs = ""
+				Framerate = 30, Zoom = 100, CustomCss = "", CustomJs = "", Transparent = true
 			}
 		]);
 		fixture.WaitUntil(() => _server.Hits("/page") > 0, "the page is open");

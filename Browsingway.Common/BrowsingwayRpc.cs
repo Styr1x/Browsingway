@@ -16,6 +16,7 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 	public event Action<OpenTabMessage>? OpenTab;
 	public event Action<FaviconMessage>? Favicon;
 	public event Action<NavigationBlockedMessage>? NavigationBlocked;
+	public event Action<PageEventMessage>? PageEvent;
 
 	// Declarative state sync - sends all overlay states to renderer
 	// allowedSites: the only sites browser tabs may open, null for no restriction
@@ -46,6 +47,21 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 	public async Task KeyEvent(Guid id, int msg, int wParam, int lParam)
 	{
 		await SendCall(new RpcCall() { KeyEvent = new KeyEventMessage() { Guid = id.ToByteArray(), Msg = msg, WParam = wParam, LParam = lParam } });
+	}
+
+	public async Task SetPageContent(Guid id, string? html, string? folder)
+	{
+		await SendCall(new RpcCall() { PageContent = new PageContentMessage() { Guid = id.ToByteArray(), Html = html, Folder = folder } });
+	}
+
+	public async Task ExecuteJs(Guid id, string js)
+	{
+		await SendCall(new RpcCall() { ExecuteJs = new ExecuteJsMessage() { Guid = id.ToByteArray(), Js = js } });
+	}
+
+	public async Task InsertText(Guid id, string text)
+	{
+		await SendCall(new RpcCall() { InsertText = new InsertTextMessage() { Guid = id.ToByteArray(), Text = text } });
 	}
 
 	public async Task GoBack(Guid id)
@@ -87,6 +103,9 @@ public class BrowsingwayRpc(string name) : IpcBase(name)
 				break;
 			case { NavigationBlocked: not null }:
 				NavigationBlocked?.Invoke(call.NavigationBlocked);
+				break;
+			case { PageEvent: not null }:
+				PageEvent?.Invoke(call.PageEvent);
 				break;
 		}
 	}

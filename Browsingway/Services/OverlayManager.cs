@@ -27,6 +27,11 @@ internal sealed class OverlayManager : IDisposable
 	private readonly GameEnvTracker _visibilityTracker;
 	private readonly AllowedSites _allowedSites;
 
+	/// <summary>
+	/// Adds the pages of other plugins to every sync.
+	/// </summary>
+	public Func<IEnumerable<OverlayState>>? GetPageStates { get; set; }
+
 	// Debounce sync to renderer
 	private readonly Stopwatch _syncDebounceTimer = new();
 	private bool _syncPending;
@@ -140,9 +145,15 @@ internal sealed class OverlayManager : IDisposable
 				Muted = config.Muted,
 				CustomCss = config.CustomCss ?? "",
 				CustomJs = config.CustomJs ?? "",
-				IsBrowserTab = _browserTabs.Contains(guid),
+				Kind = _browserTabs.Contains(guid) ? PageKind.BrowserTab : PageKind.Overlay,
+				Transparent = !_browserTabs.Contains(guid),
 				Paused = _pausedTabs.Contains(guid)
 			});
+		}
+
+		if (GetPageStates != null)
+		{
+			states.AddRange(GetPageStates());
 		}
 
 		_renderProcessManager.Rpc.SyncOverlays(states, _allowedSites.GetRestriction()).FireAndForget(_services.PluginLog);
@@ -436,10 +447,6 @@ internal sealed class OverlayManager : IDisposable
 			if (_overlays.TryGetValue(guid, out var overlay))
 			{
 				overlay.SetTexture((HANDLE)msg.TextureHandle);
-			}
-			else
-			{
-				_services.PluginLog.Error("Overlay Id not found");
 			}
 		});
 	}

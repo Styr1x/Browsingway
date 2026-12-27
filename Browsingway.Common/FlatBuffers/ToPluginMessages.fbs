@@ -30,6 +30,12 @@ table NavigationBlockedMessage (fs_serializer) {
     Url: string (required);
 }
 
+// Something happened in a page of another plugin. JSON as described in IPC_API.md
+table PageEventMessage (fs_serializer) {
+    Guid: [ubyte] (required);
+    Json: string (required);
+}
+
 // Decoded favicon of a browser tab
 table FaviconMessage (fs_serializer) {
     Guid: [ubyte] (required);

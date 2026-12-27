@@ -2,6 +2,7 @@ using Browsingway.Commands;
 using Browsingway.Common.Ipc;
 using Browsingway.Interop;
 using Browsingway.Services;
+using Browsingway.Services.Pages;
 using Browsingway.UI;
 using Browsingway.UI.Windows;
 using Dalamud.Bindings.ImGui;
@@ -31,6 +32,7 @@ public class Plugin : IDalamudPlugin
 	private BrowserWindow? _browserWindow;
 	private OverlayCommandHandler? _commandHandler;
 	private ChatLinkHandler? _chatLinkHandler;
+	private WebPageManager? _webPages;
 	private Configuration? _config;
 	private readonly WindowSystem _windowSystem = new("Browsingway");
 
@@ -69,6 +71,7 @@ public class Plugin : IDalamudPlugin
 	{
 		_chatLinkHandler?.Dispose();
 		_visibilityTracker?.Dispose();
+		_webPages?.Dispose();
 		_overlayManager?.Dispose();
 		_renderProcess?.Dispose();
 		_settingsWindow?.Dispose();
@@ -115,6 +118,7 @@ public class Plugin : IDalamudPlugin
 
 		// Create overlay manager
 		_overlayManager = new OverlayManager(_services, _renderProcess, _pluginDir, _windowSystem, _visibilityTracker, allowedSites);
+		_webPages = new WebPageManager(_services, _renderProcess, _overlayManager);
 
 		// Create settings window
 		_settingsWindow = new SettingsWindow(
@@ -189,6 +193,10 @@ public class Plugin : IDalamudPlugin
 		var browserResult = _browserWindow?.WndProcMessage(msg, wParam, lParam) ?? WndProcResult.NotHandled;
 		if (browserResult.Handled)
 			return browserResult;
+
+		var pageResult = _webPages?.HandleWndProc(msg, wParam, lParam) ?? WndProcResult.NotHandled;
+		if (pageResult.Handled)
+			return pageResult;
 
 		return _overlayManager?.HandleWndProc(msg, wParam, lParam) ?? WndProcResult.NotHandled;
 	}

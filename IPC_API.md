@@ -200,7 +200,7 @@ Everything else is optional:
 
 - It always takes up its size in your layout, like `ImGui.Image`. `drawn` is false while there is no picture yet.
 - After a click into the page the keyboard goes to the page, until the user clicks somewhere else.
-- If you stop calling it, the page is not painted anymore, but keeps running.
+- If you stop calling it, the page is not painted anymore, but keeps running. Messages still arrive immediately, but Chromium slows timers (`setInterval`, `setTimeout`) down to about one per second or less.
 
 ### Page.GetTexture
 

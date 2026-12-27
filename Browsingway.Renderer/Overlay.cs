@@ -1,3 +1,4 @@
+using Browsingway.Common;
 using Browsingway.Common.Ipc;
 using CefSharp;
 using CefSharp.Handler;
@@ -7,6 +8,8 @@ using BrowserSettings = CefSharp.BrowserSettings;
 using RequestContext = CefSharp.RequestContext;
 using RequestContextSettings = CefSharp.RequestContextSettings;
 using Size = System.Drawing.Size;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using WindowInfo = CefSharp.WindowInfo;
 
 namespace Browsingway.Renderer;
@@ -14,7 +17,7 @@ namespace Browsingway.Renderer;
 internal class Overlay : IDisposable
 {
 	private readonly string _id;
-	private readonly int _framerate;
+	private int _framerate;
 	public readonly TextureRenderHandler RenderHandler;
 	private ChromiumWebBrowser? _browser;
 	private string _url; // last requested URL, not the live address (see Update)
@@ -22,7 +25,10 @@ internal class Overlay : IDisposable
 	private bool _muted;
 	private string _customCss;
 	private string _customJs;
-	private readonly bool _isBrowserTab;
+	private readonly PageKind _kind;
+	private readonly bool _isTransparent;
+	private volatile PluginContent? _content;
+	private volatile bool _hasLoadError;
 	private readonly Func<string, bool> _isSiteAllowed;
 	private bool _paused;
 	private MouseButton _pressedButtons;
@@ -34,24 +40,29 @@ internal class Overlay : IDisposable
 	public event EventHandler<byte[]>? FaviconLoaded;
 	public event EventHandler<string>? OpenTabRequested;
 	public event EventHandler<string>? NavigationBlocked;
+	public event EventHandler<JsonObject>? PageEvent;
 
-	public Overlay(string id, string url, float zoom, bool muted, int framerate, string customCss, string customJs,
-		bool isBrowserTab, bool paused, Func<string, bool> isSiteAllowed, TextureRenderHandler renderHandler)
+	public Overlay(OverlayState state, PluginContent? content, Func<string, bool> isSiteAllowed, TextureRenderHandler renderHandler)
 	{
-		_id = id;
-		_url = url;
-		_zoom = zoom;
-		_framerate = framerate;
-		_muted = muted;
-		_customCss = customCss;
-		_customJs = customJs;
-		_isBrowserTab = isBrowserTab;
+		_id = state.Id;
+		_url = state.Url;
+		_zoom = state.Zoom;
+		_framerate = state.Framerate;
+		_muted = state.Muted;
+		_customCss = state.CustomCss;
+		_customJs = state.CustomJs;
+		_kind = state.Kind;
+		_isTransparent = state.Transparent;
+		_paused = state.Paused;
+		_content = content;
 		_isSiteAllowed = isSiteAllowed;
-		_paused = paused;
 		RenderHandler = renderHandler;
 	}
 
-	public int Framerate => _framerate;
+	/// <summary>
+	/// Checks if a change can't be applied to a running browser.
+	/// </summary>
+	public bool NeedsRecreation(OverlayState state) => state.Kind != _kind || state.Transparent != _isTransparent;
 
 	public void Dispose()
 	{
@@ -107,6 +118,12 @@ internal class Overlay : IDisposable
 			InjectUserJs(state.CustomJs);
 		}
 
+		// Handle framerate change
+		if (state.Framerate != _framerate)
+		{
+			SetFramerate(state.Framerate);
+		}
+
 		// Handle pause change
 		if (state.Paused != _paused)
 		{
@@ -119,25 +136,34 @@ internal class Overlay : IDisposable
 		var requestContextSettings = new RequestContextSettings {CachePath = Path.Combine(CefHandler.RootCachePath, _id), PersistSessionCookies = true};
 		var rc = new RequestContext(requestContextSettings);
 
-		_browser = new ChromiumWebBrowser(_url, automaticallyCreateBrowser: false, requestContext: rc);
+		PageBrowser browser = new(_url, rc);
+		_browser = browser;
 		_browser.RenderHandler = RenderHandler;
 		_browser.MenuHandler = new CefMenuHandler();
 
 		var displayHandler = new DisplayHandler();
 		displayHandler.TitleChanged += (_, title) => TitleChanged?.Invoke(this, title);
-		if (_isBrowserTab)
+		if (_kind == PageKind.BrowserTab)
 		{
 			displayHandler.FaviconUrlChanged += (_, urls) => LoadFavicon([.. urls]);
 		}
 
 		_browser.DisplayHandler = displayHandler;
 
-		if (_isBrowserTab)
+		if (_kind != PageKind.Overlay)
 		{
 			var lifeSpanHandler = new TabLifeSpanHandler();
 			lifeSpanHandler.OpenTabRequested += (_, url) => OpenTabRequested?.Invoke(this, url);
 			_browser.LifeSpanHandler = lifeSpanHandler;
+		}
 
+		if (_kind == PageKind.Plugin)
+		{
+			InitialisePluginPage(browser);
+		}
+
+		if (_kind == PageKind.BrowserTab)
+		{
 			var requestHandler = new TabRequestHandler(_isSiteAllowed);
 			requestHandler.NavigationBlocked += (_, url) => NavigationBlocked?.Invoke(this, url);
 			_browser.RequestHandler = requestHandler;
@@ -155,6 +181,7 @@ internal class Overlay : IDisposable
 			_browser.Size = new Size(size.Width, size.Height);
 			Mute(_muted);
 			Pause(_paused);
+			SetFramerate(_framerate);
 		};
 
 		_browser.LoadingStateChanged += (_, args) =>
@@ -174,9 +201,9 @@ internal class Overlay : IDisposable
 		};
 
 		BrowserSettings browserSettings = new() {WindowlessFrameRate = _framerate};
-		if (_isBrowserTab)
+		if (!_isTransparent)
 		{
-			// Overlays are transparent by default, but websites expect the usual white background
+			// Transparent is the default here, but websites expect the usual white background
 			browserSettings.BackgroundColor = 0xFFFFFFFF;
 		}
 
@@ -185,6 +212,71 @@ internal class Overlay : IDisposable
 
 		browserSettings.Dispose();
 		windowInfo.Dispose();
+	}
+
+	/// <summary>
+	/// Reports everything that happens in the page, see IPC_API.md.
+	/// </summary>
+	private void InitialisePluginPage(PageBrowser browser)
+	{
+		browser.RequestHandler = new PluginRequestHandler(() => _content);
+
+		// Adds browsingway.postMessage to the page
+		browser.JavascriptObjectRepository.Settings.JavascriptBindingApiGlobalObjectName = "browsingway";
+		browser.MessageReceived += (_, args) =>
+		{
+			if (!args.Frame.IsMain)
+			{
+				return;
+			}
+
+			JsonNode? message = JsonSerializer.SerializeToNode(args.Message);
+			if ((message?.ToJsonString().Length ?? 0) > PageContent.MaxLength)
+			{
+				Console.WriteLine("Ignored a message of a page, it is too long.");
+				return;
+			}
+
+			PageEvent?.Invoke(this, new JsonObject { ["event"] = "message", ["message"] = message, ["url"] = args.Frame.Url });
+		};
+
+		browser.FrameLoadStart += (_, args) =>
+		{
+			if (args.Frame.IsMain) _hasLoadError = false;
+		};
+		browser.LoadError += (_, args) =>
+		{
+			// Aborted: replaced by another navigation
+			if (!args.Frame.IsMain || args.ErrorCode == CefErrorCode.Aborted) return;
+
+			_hasLoadError = true;
+			PageEvent?.Invoke(this, new JsonObject { ["event"] = "loadFailed", ["url"] = args.FailedUrl, ["reason"] = args.ErrorText });
+		};
+		browser.FrameLoadEnd += (_, args) =>
+		{
+			if (!args.Frame.IsMain || _hasLoadError) return;
+
+			PageEvent?.Invoke(this, new JsonObject { ["event"] = "loaded", ["url"] = args.Url, ["status"] = args.HttpStatusCode });
+		};
+
+		string? title = null;
+		TitleChanged += (_, newTitle) =>
+		{
+			if (newTitle == title) return;
+			title = newTitle;
+			PageEvent?.Invoke(this, new JsonObject { ["event"] = "title", ["title"] = newTitle });
+		};
+		AddressChanged += (_, url) => PageEvent?.Invoke(this, new JsonObject { ["event"] = "address", ["url"] = url });
+		OpenTabRequested += (_, url) => PageEvent?.Invoke(this, new JsonObject { ["event"] = "openWindow", ["url"] = url });
+	}
+
+	/// <summary>
+	/// Replaces the content of a page that belongs to another plugin, and loads it.
+	/// </summary>
+	public void SetContent(PluginContent content)
+	{
+		_content = content;
+		Navigate(PageContent.Address);
 	}
 
 	/// <summary>
@@ -227,18 +319,10 @@ internal class Overlay : IDisposable
 
 		_customCss = css; // to reapply correctly on load
 
-		// escape rules
-		// ` -> \` to prevent end of string
-		// ${ -> \${ to prevent variable injection
-		// Using a template string (``) instead of a quoted string ('') to not have to deal with javascript
-		// newline weirdness (plus it behaves a bit like a verbatim string)
-		css = css.Replace("`", @"\'");
-		css = css.Replace("${", @"\${");
-
 		// (()=>{...})() self executable function to prevent scope issues
 		_browser?.GetMainFrame()?.ExecuteJavaScriptAsync(
 			"(()=>{const style = document.getElementById('user-css') ?? document.createElement('style');"
-			+ "style.id = 'user-css'; style.textContent =`" + css + " `;document.head.append(style);})()");
+			+ "style.id = 'user-css'; style.textContent = " + JsonSerializer.Serialize(css) + ";document.head.append(style);})()");
 	}
 
 	public void InjectUserJs(string js)
@@ -248,6 +332,22 @@ internal class Overlay : IDisposable
 
 		_customJs = js; // to reapply correctly on load
 		_browser?.GetMainFrame()?.ExecuteJavaScriptAsync(js);
+	}
+
+	public void ExecuteJs(string js)
+	{
+		_browser?.GetMainFrame()?.ExecuteJavaScriptAsync(js);
+	}
+
+	/// <summary>
+	/// Types a text into the focused element.
+	/// </summary>
+	public void InsertText(string text)
+	{
+		if (_browser is { IsBrowserInitialized: true })
+		{
+			_browser.GetBrowserHost().ImeCommitText(text, null, 0);
+		}
 	}
 
 	public void Navigate(string newUrl)
@@ -290,6 +390,17 @@ internal class Overlay : IDisposable
 		if (_browser is { IsBrowserInitialized: true })
 		{
 			_browser.GetBrowserHost().WasHidden(pause);
+		}
+	}
+
+	private void SetFramerate(int framerate)
+	{
+		_framerate = framerate;
+
+		// Gets applied on BrowserInitialized otherwise
+		if (_browser is { IsBrowserInitialized: true })
+		{
+			_browser.GetBrowserHost().WindowlessFrameRate = framerate;
 		}
 	}
 

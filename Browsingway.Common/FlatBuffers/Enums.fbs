@@ -65,6 +65,16 @@ enum MouseButton : uint32
     Fifth = 16
 }
 
+enum PageKind : ubyte
+{
+    // Overlay of the user
+    Overlay = 0,
+    // Tab of the browser window: opaque, only opens allowed sites, has a favicon
+    BrowserTab,
+    // Page of another plugin: may have its own content, everything that happens is reported as PageEvent
+    Plugin
+}
+
 enum KeyEventType : ubyte
 {
     KeyDown = 0,

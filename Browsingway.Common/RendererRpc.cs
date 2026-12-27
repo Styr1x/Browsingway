@@ -17,6 +17,9 @@ public class RendererRpc(string name) : IpcBase(name)
 	public event Action<GoBackMessage>? GoBack;
 	public event Action<GoForwardMessage>? GoForward;
 	public event Action<ReloadMessage>? Reload;
+	public event Action<PageContentMessage>? PageContent;
+	public event Action<ExecuteJsMessage>? ExecuteJs;
+	public event Action<InsertTextMessage>? InsertText;
 
 	// Calls to plugin
 	public async Task RendererReady(bool bHasDxSharedTexturesSupport)
@@ -42,6 +45,11 @@ public class RendererRpc(string name) : IpcBase(name)
 	public async Task Favicon(Guid id, int size, byte[] pixels)
 	{
 		await SendCall(new RpcCall() { Favicon = new FaviconMessage() { Guid = id.ToByteArray(), Size = size, Pixels = pixels } });
+	}
+
+	public async Task PageEvent(Guid id, string json)
+	{
+		await SendCall(new RpcCall() { PageEvent = new PageEventMessage() { Guid = id.ToByteArray(), Json = json } });
 	}
 
 	public async Task NavigationBlocked(Guid id, string url)
@@ -81,6 +89,15 @@ public class RendererRpc(string name) : IpcBase(name)
 				break;
 			case { Reload: not null }:
 				Reload?.Invoke(call.Reload);
+				break;
+			case { PageContent: not null }:
+				PageContent?.Invoke(call.PageContent);
+				break;
+			case { ExecuteJs: not null }:
+				ExecuteJs?.Invoke(call.ExecuteJs);
+				break;
+			case { InsertText: not null }:
+				InsertText?.Invoke(call.InsertText);
 				break;
 		}
 	}

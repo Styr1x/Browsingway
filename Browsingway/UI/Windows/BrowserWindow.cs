@@ -55,10 +55,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 	private readonly List<BrowserTab> _tabs = [];
 	private int _activeTabIndex = -1;
 	private BrowserTab? _tabToSelect; // selected programmatically, ImGui follows with the next frame
-	private bool _windowFocused;
-	private bool _mouseInContent;
-	private MouseButton _pressedButtons; // buttons that were pressed inside the content
-	private int _lastDrawFrame;
+	private readonly PageInput _input;
 	private bool _expandRequested;
 	private bool _urlBarFocused;
 	private int _urlBarFocusFrames;
@@ -79,6 +76,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		_services = services;
 		_overlayManager = overlayManager;
 		_renderProcessManager = renderProcessManager;
+		_input = new PageInput(services, renderProcessManager);
 		_config = config;
 
 		_logoTexture = _services.TextureProvider.GetFromFile(Path.Combine(pluginDir, "icon.png"));
@@ -111,7 +109,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 	internal IReadOnlyList<BrowserTab> Tabs => _tabs;
 	internal BrowserTab ActiveTab => _tabs[_activeTabIndex];
 	internal Vector2 ContentPos => _contentPos;
-	internal bool IsMouseInContent => _mouseInContent;
+	internal bool IsMouseInContent => _input.IsMouseInside;
 
 	public void Open() => IsOpen = true;
 
@@ -179,7 +177,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 
 	public override void Draw()
 	{
-		_lastDrawFrame = ImGui.GetFrameCount();
+		_input.MarkDrawn();
 
 		// Top area: Icon menu + Tab bar
 		DrawTabBar();
@@ -574,10 +572,10 @@ internal sealed class BrowserWindow : Window, IDisposable
 				activeTab.Texture.Render();
 
 				// Handle mouse input
-				HandleMouseInput(activeTab);
+				_input.HandleMouse(activeTab.OverlayGuid, ImGui.GetIO().MousePos - _contentPos, ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows));
 
 				// Set cursor
-				if (_mouseInContent && activeTab.CaptureCursor)
+				if (_input.IsMouseInside && activeTab.CaptureCursor)
 				{
 					ImGui.SetMouseCursor(activeTab.Cursor);
 				}
@@ -593,16 +591,14 @@ internal sealed class BrowserWindow : Window, IDisposable
 		// Handle focus
 		if (ImGui.IsItemClicked())
 		{
-			_windowFocused = true;
+			_input.Focus();
 		}
 	}
 
 	private void DrawBlockedPage(BrowserTab tab, string url)
 	{
 		// The page underneath must not get any input
-		_windowFocused = false;
-		_mouseInContent = false;
-		_pressedButtons = MouseButton.None;
+		_input.Release();
 
 		float padding = 20 * ImGuiHelpers.GlobalScale;
 		ImGui.SetCursorPos(new Vector2(padding, padding));
@@ -679,114 +675,11 @@ internal sealed class BrowserWindow : Window, IDisposable
 		tab.Name = tab.LoadedName;
 	}
 
-	private void HandleMouseInput(BrowserTab tab)
-	{
-		ImGuiIOPtr io = ImGui.GetIO();
-		Vector2 windowPos = _contentPos;
-		Vector2 mousePos = io.MousePos - windowPos;
-
-		// Check if mouse is in content area
-		bool hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
-
-		// Buttons pressed inside of the page stay captured until they are released, wherever that happens
-		MouseButton up = _pressedButtons & ~BrowserInputHelper.EncodeMouseButtons(io.MouseDown);
-
-		// Mouse leave detection
-		if (!hovered && _pressedButtons == MouseButton.None)
-		{
-			if (_mouseInContent)
-			{
-				_mouseInContent = false;
-				_renderProcessManager.Rpc?.MouseButton(new MouseButtonMessage
-				{
-					Guid = tab.OverlayGuid.ToByteArray(),
-					X = mousePos.X,
-					Y = mousePos.Y,
-					Leaving = true
-				}).FireAndForget(_services.PluginLog);
-			}
-			return;
-		}
-
-		_mouseInContent = true;
-
-		// Encode mouse buttons
-		MouseButton down = hovered ? BrowserInputHelper.EncodeMouseButtons(io.MouseClicked) : MouseButton.None;
-		MouseButton double_ = hovered ? BrowserInputHelper.EncodeMouseButtons(io.MouseDoubleClicked) : MouseButton.None;
-		float wheelX = hovered ? io.MouseWheelH : 0;
-		float wheelY = hovered ? io.MouseWheel : 0;
-		_pressedButtons = (_pressedButtons & ~up) | down;
-
-		// Handle focus on click
-		if (down.HasFlag(MouseButton.Primary) || down.HasFlag(MouseButton.Secondary) || down.HasFlag(MouseButton.Tertiary))
-		{
-			_windowFocused = true;
-		}
-
-		// Skip if no changes
-		if (io.MouseDelta == Vector2.Zero && down == MouseButton.None && double_ == MouseButton.None && up == MouseButton.None && wheelX == 0 && wheelY == 0)
-		{
-			return;
-		}
-
-		_renderProcessManager.Rpc?.MouseButton(new MouseButtonMessage
-		{
-			Guid = tab.OverlayGuid.ToByteArray(),
-			X = mousePos.X,
-			Y = mousePos.Y,
-			Down = down,
-			Double = double_,
-			Up = up,
-			WheelX = wheelX,
-			WheelY = wheelY,
-			Modifier = BrowserInputHelper.GetModifiers()
-		}).FireAndForget(_services.PluginLog);
-	}
-
 	public WndProcResult WndProcMessage(WindowsMessage msg, ulong wParam, long lParam)
 	{
-		// Only handle keyboard if we're focused and have an active tab
-		if (!_windowFocused || _activeTabIndex < 0 || _activeTabIndex >= _tabs.Count)
-		{
-			return WndProcResult.NotHandled;
-		}
-
-		// Window is not drawn anymore (closed, collapsed, UI hidden): give the keyboard back to the game
-		if (ImGui.GetFrameCount() - _lastDrawFrame > 1)
-		{
-			_windowFocused = false;
-			_mouseInContent = false;
-			return WndProcResult.NotHandled;
-		}
-
-		if (msg == WindowsMessage.WM_LBUTTONDOWN)
-		{
-			// Click outside - lose focus
-			if (!_mouseInContent)
-			{
-				_windowFocused = false;
-				return WndProcResult.NotHandled;
-			}
-		}
-
-		KeyEventType? eventType = msg switch
-		{
-			WindowsMessage.WM_KEYDOWN or WindowsMessage.WM_SYSKEYDOWN => KeyEventType.KeyDown,
-			WindowsMessage.WM_KEYUP or WindowsMessage.WM_SYSKEYUP => KeyEventType.KeyUp,
-			WindowsMessage.WM_CHAR or WindowsMessage.WM_SYSCHAR => KeyEventType.Character,
-			_ => null
-		};
-
-		if (eventType == null)
-		{
-			return WndProcResult.NotHandled;
-		}
-
-		BrowserTab activeTab = _tabs[_activeTabIndex];
-		_renderProcessManager.Rpc?.KeyEvent(activeTab.OverlayGuid, (int)msg, (int)wParam, (int)lParam)
-			.FireAndForget(_services.PluginLog);
-
-		return WndProcResult.HandledWith(0);
+		return _activeTabIndex >= 0 && _activeTabIndex < _tabs.Count
+			? _input.HandleWndProc(_tabs[_activeTabIndex].OverlayGuid, msg, wParam, lParam)
+			: WndProcResult.NotHandled;
 	}
 
 	internal void SelectTab(BrowserTab tab)

@@ -19,6 +19,7 @@ internal static class Program
 	private static RendererRpc _rpc = null!;
 
 	private static readonly Dictionary<Guid, Overlay> _overlays = new();
+	private static readonly Dictionary<Guid, PluginContent> _pluginContents = new();
 
 	// The only sites browser tabs may open, null for no restriction
 	private static volatile string[]? _allowedSites;
@@ -108,6 +109,9 @@ internal static class Program
 		_rpc.GoBack += RpcOnGoBack;
 		_rpc.GoForward += RpcOnGoForward;
 		_rpc.Reload += RpcOnReload;
+		_rpc.PageContent += RpcOnPageContent;
+		_rpc.ExecuteJs += RpcOnExecuteJs;
+		_rpc.InsertText += RpcOnInsertText;
 	}
 
 	#region Declarative State Sync
@@ -131,10 +135,8 @@ internal static class Program
 
 				if (_overlays.TryGetValue(guid, out var existing))
 				{
-					// Overlay exists - check if framerate changed (requires recreation)
-					if (existing.Framerate != state.Framerate)
+					if (existing.NeedsRecreation(state))
 					{
-						// Recreate overlay with new framerate
 						existing.Dispose();
 						_overlays.Remove(guid);
 						CreateOverlay(guid, state);
@@ -160,6 +162,8 @@ internal static class Program
 				{
 					overlay.Dispose();
 				}
+
+				_pluginContents.Remove(guid);
 			}
 		}
 	}
@@ -169,8 +173,7 @@ internal static class Program
 		Size size = new(state.Width, state.Height);
 		var renderHandler = new TextureRenderHandler(size);
 
-		Overlay overlay = new(state.Id, state.Url, state.Zoom, state.Muted, state.Framerate, state.CustomCss, state.CustomJs,
-			state.IsBrowserTab, state.Paused, url => _allowedSites is not { } sites || SiteFilter.IsAllowed(url, sites), renderHandler);
+		Overlay overlay = new(state, _pluginContents.GetValueOrDefault(guid), url => _allowedSites is not { } sites || SiteFilter.IsAllowed(url, sites), renderHandler);
 
 		renderHandler.TextureReady += (_, handle) =>
 		{
@@ -182,6 +185,25 @@ internal static class Program
 			_ = _rpc.SetCursor(new SetCursorMessage() {Guid = guid.ToByteArray(), Cursor = cursor});
 		};
 
+		overlay.PageEvent += (_, data) =>
+		{
+			_ = _rpc.PageEvent(guid, data.ToJsonString());
+		};
+
+		if (state.Kind != PageKind.Plugin)
+		{
+			ReportNavigation(guid, overlay);
+		}
+
+		overlay.Initialise();
+		_overlays.Add(guid, overlay);
+	}
+
+	/// <summary>
+	/// Reports address, title and so on. Pages of other plugins have their own events for that.
+	/// </summary>
+	private static void ReportNavigation(Guid guid, Overlay overlay)
+	{
 		// Not set until a page is really open, it may still be redirected or blocked
 		string? currentUrl = null;
 
@@ -213,9 +235,6 @@ internal static class Program
 		{
 			_ = _rpc.NavigationBlocked(guid, url);
 		};
-
-		overlay.Initialise();
-		_overlays.Add(guid, overlay);
 	}
 
 	#endregion
@@ -297,6 +316,47 @@ internal static class Program
 			var guid = new Guid(msg.Guid.Span);
 			if (_overlays.TryGetValue(guid, out var overlay))
 				overlay.GoForward();
+		}
+	}
+
+	private static void RpcOnPageContent(PageContentMessage msg)
+	{
+		lock (_lockIpc)
+		{
+			if (_isShuttingDown)
+				return;
+
+			var guid = new Guid(msg.Guid.Span);
+			PluginContent content = new(msg.Html, msg.Folder);
+			_pluginContents[guid] = content;
+			if (_overlays.TryGetValue(guid, out var overlay))
+				overlay.SetContent(content);
+		}
+	}
+
+	private static void RpcOnExecuteJs(ExecuteJsMessage msg)
+	{
+		lock (_lockIpc)
+		{
+			if (_isShuttingDown)
+				return;
+
+			var guid = new Guid(msg.Guid.Span);
+			if (_overlays.TryGetValue(guid, out var overlay))
+				overlay.ExecuteJs(msg.Js);
+		}
+	}
+
+	private static void RpcOnInsertText(InsertTextMessage msg)
+	{
+		lock (_lockIpc)
+		{
+			if (_isShuttingDown)
+				return;
+
+			var guid = new Guid(msg.Guid.Span);
+			if (_overlays.TryGetValue(guid, out var overlay))
+				overlay.InsertText(msg.Text);
 		}
 	}
 

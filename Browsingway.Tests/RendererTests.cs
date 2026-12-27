@@ -244,7 +244,7 @@ public sealed partial class RendererTests : IDisposable
 	private OverlayState CreateState(Guid guid, string path, int width) => new()
 	{
 		Guid = guid.ToByteArray(), Id = "Test", Url = _server.Url(path), Width = width, Height = 300,
-		Framerate = 60, Zoom = 100, CustomCss = "", CustomJs = ""
+		Framerate = 60, Zoom = 100, CustomCss = "", CustomJs = "", Transparent = true
 	};
 
 	[LibraryImport("ntdll.dll")]
