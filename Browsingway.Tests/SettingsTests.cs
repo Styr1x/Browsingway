@@ -54,6 +54,19 @@ public class SettingsTests
 	}
 
 	[Fact]
+	public void RenamedOverlaysKeepTheirStorage()
+	{
+		string storage = _config.Overlays[0].StorageName;
+
+		_tab.EditStates[0].Name = "renamed";
+		_tab.ApplyChanges();
+
+		Assert.Equal("renamed", _config.Overlays[0].Name);
+		Assert.Equal(storage, _config.Overlays[0].StorageName);
+		Assert.NotEqual(storage, _config.Overlays[1].StorageName);
+	}
+
+	[Fact]
 	public void DeletedOverlaysCanBeSaved()
 	{
 		_tab.EditStates.RemoveAt(1);

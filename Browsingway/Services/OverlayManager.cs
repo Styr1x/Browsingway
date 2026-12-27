@@ -139,7 +139,7 @@ internal sealed class OverlayManager : IDisposable
 			states.Add(new OverlayState
 			{
 				Guid = guid.ToByteArray(),
-				Id = config.Name,
+				Id = config.StorageName,
 				Url = config.Url,
 				Width = (int)size.Value.X,
 				Height = (int)size.Value.Y,

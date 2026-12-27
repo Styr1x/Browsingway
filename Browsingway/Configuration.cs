@@ -8,6 +8,9 @@ internal sealed class Configuration : IPluginConfiguration
 	// Current version of the configuration schema
 	private const int CurrentVersion = 1;
 
+	/// <summary>Storage of the browser window.</summary>
+	public const string BrowserStorageName = "Browser Tab";
+
 	public int Version { get; set; }
 
 	// General
@@ -72,6 +75,7 @@ internal sealed class Configuration : IPluginConfiguration
 	/// - Converts legacy Inlay configurations to Overlay configurations
 	/// - Converts Fullscreen bool to Position enum
 	/// - Sets up percentage-based positioning defaults
+	/// - Keeps the storage, it had the name of the overlay
 	/// </summary>
 	private static bool MigrateV0ToV1(Configuration config)
 	{
@@ -96,6 +100,12 @@ internal sealed class Configuration : IPluginConfiguration
 					PositionMode = inlay.Fullscreen ? ScreenPositionMode.Fullscreen : ScreenPositionMode.System,
 					CustomCss = inlay.CustomCss,
 				};
+
+				// Other names never had a usable storage on their own, these get a new one
+				if (IsUsableAsStorageName(inlay.Name))
+				{
+					cfg.StorageName = inlay.Name;
+				}
 
 				// Visibility rules. Any matching rule overrides the base visibility, so rules of disabled
 				// overlays are migrated switched off - otherwise they would start running again.
@@ -125,6 +135,14 @@ internal sealed class Configuration : IPluginConfiguration
 
 		config.Version = 1;
 		return true;
+	}
+
+	private static bool IsUsableAsStorageName(string name)
+	{
+		return !string.IsNullOrWhiteSpace(name)
+			&& name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+			&& !name.StartsWith('.') // pages of plugins
+			&& !name.Equals(BrowserStorageName, StringComparison.OrdinalIgnoreCase);
 	}
 }
 
@@ -237,6 +255,9 @@ internal sealed class OverlayConfiguration
 	public Guid Guid = Guid.NewGuid();
 	public string Name = "New overlay";
 	public string Url = "about:blank";
+
+	/// <summary>Directory with cookies, logins and settings of the page. Never changes, otherwise all of that is lost.</summary>
+	public string StorageName = Guid.NewGuid().ToString("N");
 
 	// Rendering
 	public float Zoom = 100f;

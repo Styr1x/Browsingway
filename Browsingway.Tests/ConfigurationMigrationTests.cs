@@ -87,6 +87,24 @@ public class ConfigurationMigrationTests
 		Assert.Single(config.Overlays);
 	}
 
+	[Fact]
+	public void OverlaysKeepTheirStorage()
+	{
+		// It had the name of the overlay in 1.x
+		Assert.Equal("My DPS", Migrate(new InlayConfiguration { Name = "My DPS" }).StorageName);
+	}
+
+	[Theory]
+	[InlineData("")]
+	[InlineData("a/b")]
+	[InlineData("DPS: mine")]
+	[InlineData("browser tab")]
+	[InlineData(".plugin-Other")]
+	public void OverlaysNeverUseTheStorageOfSomethingElse(string name)
+	{
+		Assert.Equal(32, Migrate(new InlayConfiguration { Name = name }).StorageName.Length);
+	}
+
 	private static OverlayConfiguration Migrate(InlayConfiguration inlay)
 	{
 		Configuration config = new() { Inlays = { inlay } };

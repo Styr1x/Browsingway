@@ -710,6 +710,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		{
 			Guid = Guid.NewGuid(),
 			Name = "Browser Tab",
+			StorageName = Configuration.BrowserStorageName,
 			Url = url,
 			Zoom = 100f,
 			Opacity = 100f,
