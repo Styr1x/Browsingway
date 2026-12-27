@@ -56,6 +56,7 @@ internal sealed class FakeDalamud
 				("get_UiBuilder", _ => UiBuilder),
 				("get_AssemblyLocation", _ => new FileInfo(Path.Combine(DevPaths.PluginDir, "Browsingway.dll"))),
 				("GetPluginConfigDirectory", _ => ConfigDirectory),
+				("get_ConfigFile", _ => new FileInfo(Path.Combine(ConfigDirectory, "Browsingway.json"))),
 				("Create", _ => Services),
 				("GetPluginConfig", _ => SavedConfig),
 				("SavePluginConfig", a =>

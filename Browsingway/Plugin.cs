@@ -112,14 +112,7 @@ public class Plugin : IDalamudPlugin
 		_visibilityTracker = new GameEnvTracker(_services, _actManager);
 
 		// Load configuration
-		_config = _services.PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
-
-		// Migrate legacy configuration if needed
-		if (_config.Migrate())
-		{
-			_services.PluginInterface.SavePluginConfig(_config);
-			_services.PluginLog.Info("Migrated configuration from legacy format");
-		}
+		_config = ConfigurationLoader.Load(_services);
 
 		AllowedSites allowedSites = new(_config, () => _services.PluginInterface.SavePluginConfig(_config));
 
@@ -155,6 +148,13 @@ public class Plugin : IDalamudPlugin
 
 		_windowSystem.AddWindow(_browserWindow);
 		_settingsWindow.OpenInBrowserRequested += _browserWindow.OpenOverlay;
+
+		_windowSystem.AddWindow(new UpdateWindow(
+			_config,
+			ConfigurationLoader.GetBackup(_services),
+			() => _services.PluginInterface.SavePluginConfig(_config),
+			_settingsWindow.Open,
+			_browserWindow.OpenUrl));
 
 		_chatLinkHandler = new ChatLinkHandler(_services, _config, _browserWindow.OpenUrl);
 

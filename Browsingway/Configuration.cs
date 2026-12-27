@@ -13,6 +13,9 @@ internal sealed class Configuration : IPluginConfiguration
 
 	public int Version { get; set; }
 
+	/// <summary>The settings come from 1.x and the user hasn't closed the notice about the changes yet.</summary>
+	public bool IsUpdateNoticePending { get; set; }
+
 	// General
 	public RenderingBackend Backend { get; set; } = RenderingBackend.CEF;
 

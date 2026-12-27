@@ -16,5 +16,5 @@
         "website",
         "video"
     ],
-    "Changelog": "2.0 is an extensive rewrite. Your overlays are kept, but you can't go back to 1.x without a backup of the settings.\n\nNew:\n- Browser window with tabs ('/bw browser')\n- Visibility rules, fixed positions with a preview, custom JavaScript\n- Links in the chat can be opened with a click (off by default)\n- API for other plugins\n\nSecurity:\n- Updated Chromium to 158, it runs with reduced rights now\n- The browser window can be limited to sites that you allow\n\nFixed:\n- Muted overlays, click-through with Windows scaling, several games at the same time, crash on exit\n- Colors of half transparent overlays, they look brighter than before\n"
+    "Changelog": "2.0 is an extensive rewrite. Your overlays are kept, and the old settings are saved as Browsingway.1.x.json.\n\nNew:\n- Browser window with tabs ('/bw browser')\n- Visibility rules, fixed positions with a preview, custom JavaScript\n- Links in the chat can be opened with a click (off by default)\n- API for other plugins\n\nSecurity:\n- Updated Chromium to 158, it runs with reduced rights now\n- The browser window can be limited to sites that you allow\n\nFixed:\n- Muted overlays, click-through with Windows scaling, several games at the same time, crash on exit\n- Colors of half transparent overlays, they look brighter than before\n"
 }

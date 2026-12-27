@@ -140,7 +140,7 @@ Version 2.0 is an extensive rewrite of nearly everything. It has been tested in 
 
 Your overlays, their settings and logins are kept. A few things need to be considered:
 
-- **There is no way back without a backup.** Version 1.x can't read the settings of 2.0. If you might want to return, copy `%AppData%\XIVLauncher\pluginConfigs\Browsingway.json` before you update.
+- **Version 1.x can't read the settings of 2.0.** Browsingway saves your old settings as `Browsingway.1.x.json` in `%AppData%\XIVLauncher\pluginConfigs`. If you want to go back, rename that file to `Browsingway.json` while the game is closed.
 - Half transparent overlays look brighter than before. They were too dark, change the opacity if you liked it that way.
 - If you run a second game, it has its own logins and page settings.
 
