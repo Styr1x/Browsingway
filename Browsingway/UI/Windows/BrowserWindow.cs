@@ -41,6 +41,9 @@ internal sealed class BrowserTab
 	public long BlockedAt;
 	public object? FaviconRequest; // the latest one, older ones are discarded
 	public IDalamudTextureWrap? FaviconTexture;
+
+	/// <summary>The favicon belongs to the page that is really open, a blocked site must not look like it.</summary>
+	public IDalamudTextureWrap? VisibleFavicon => BlockedUrl == null ? FaviconTexture : null;
 }
 
 internal sealed class BrowserWindow : Window, IDisposable
@@ -274,7 +277,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 					string tabLabel = tab.Name.Length > 20 ? tab.Name[..17] + "..." : tab.Name;
 
 					// Add space for favicon - calculate actual width needed
-					string faviconPadding = tab.FaviconTexture != null
+					string faviconPadding = tab.VisibleFavicon != null
 						? new string(' ', (int)Math.Ceiling(faviconSize / ImGui.CalcTextSize(" ").X) + 1)
 						: "";
 					string displayLabel = faviconPadding + tabLabel;
@@ -299,7 +302,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 					}
 
 					// Draw favicon inside the tab
-					if (tab.FaviconTexture != null)
+					if (tab.VisibleFavicon is { } favicon)
 					{
 						Vector2 tabMin = ImGui.GetItemRectMin();
 						Vector2 tabMax = ImGui.GetItemRectMax();
@@ -312,7 +315,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 						ImDrawListPtr drawList = ImGui.GetWindowDrawList();
 						drawList.PushClipRect(new Vector2(tabBar.ScrollingRectMinX, tabMin.Y), new Vector2(tabBar.ScrollingRectMaxX, tabMax.Y), true);
 						drawList.AddImage(
-							tab.FaviconTexture.Handle,
+							favicon.Handle,
 							new Vector2(faviconX, faviconY),
 							new Vector2(faviconX + faviconSize, faviconY + faviconSize));
 						drawList.PopClipRect();
@@ -973,7 +976,8 @@ internal sealed class BrowserWindow : Window, IDisposable
 				return;
 			}
 
-			bool isNewUrl = tab.Url != msg.Url;
+			// Not tab.Url: it already is the new address if the user has entered it
+			bool isNewUrl = tab.LoadedUrl != msg.Url;
 			tab.Url = msg.Url;
 			tab.UrlInput = msg.Url;
 

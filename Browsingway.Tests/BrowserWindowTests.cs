@@ -347,6 +347,20 @@ public sealed class BrowserWindowTests : UiTest
 	}
 
 	[RendererFact]
+	public void PagesWithoutFaviconDontKeepTheOldOne()
+	{
+		Server.File("/icon.png", "image/png", TestImages.Png).Page("/icon", "<link rel='icon' href='/icon.png'><title>icon</title>")
+			.Page("/plain", "<link rel='icon' href='data:,'><title>plain</title>");
+		Open("/icon", "icon");
+		WaitUntil(() => _window.ActiveTab.VisibleFavicon != null, "the favicon is loaded");
+
+		Open("/plain", "plain");
+		Run(0.3);
+
+		Assert.Null(_window.ActiveTab.VisibleFavicon);
+	}
+
+	[RendererFact]
 	public void GoingBackToABlankPageResetsTheAddress()
 	{
 		Server.Page("/page", "<title>page</title>");
@@ -446,6 +460,22 @@ public sealed class BrowserWindowTests : UiTest
 		Assert.Equal(Server.Url("/before"), _window.ActiveTab.Url);
 		Assert.StartsWith("before", _window.ActiveTab.Name);
 		Assert.Equal(0, Server.Hits("/other"));
+	}
+
+	[RendererFact]
+	public void BlockedSitesDontShowTheFaviconOfThePageBefore()
+	{
+		Server.File("/icon.png", "image/png", TestImages.Png).Page("/icon", "<link rel='icon' href='/icon.png'><title>icon</title>");
+		Restrict("localhost");
+		Open("/icon", "icon");
+		WaitUntil(() => _window.ActiveTab.VisibleFavicon != null, "the favicon is loaded");
+
+		_window.NavigateCurrentTab(Server.OtherUrl("/other"));
+		WaitUntil(() => _window.ActiveTab.BlockedUrl != null, "the page is blocked");
+		Assert.Null(_window.ActiveTab.VisibleFavicon);
+
+		_window.ResolveBlockedPage(_window.ActiveTab, BrowserWindow.BlockedPageChoice.Cancel);
+		Assert.NotNull(_window.ActiveTab.VisibleFavicon);
 	}
 
 	[RendererFact]
