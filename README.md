@@ -258,6 +258,8 @@ Browsingway works on Linux, but this is experimental and *not supported*.
 - If the performance is bad, try a more recent version of Proton. Proton-GE 10.27 works well, but others may also. You may need a custom fork of XIVLauncher to change the version.
 - If it stops working after you have changed the Wine/Proton version, delete the contents of `~/.xlcore/pluginConfigs/Browsingway`. Chromium gets installed again with the next start. This also deletes logins and settings of the pages, but not your overlays.
 - If that doesn't help, clear your Wine or Proton prefix in the `Wine` tab of the XIVLauncher settings.
+- Not every version of Wine or Proton lets the game use the textures of Browsingway's render process. Browsingway notices that and copies the frame data through shared memory instead, the log then says so. This works everywhere, but costs some performance, more with large overlays that change a lot.
+- If overlays stay empty anyway, set **Frame transport** in the settings to **Shared memory**.
 
 ## For developers
 
@@ -286,7 +288,7 @@ dotnet build -c Debug
 ```
 
 - `Browsingway.Dev.Host` runs Browsingway and the sample plugin in a normal window, without the game. Both can be unloaded and loaded again. It uses its own config and browser cache in `%LocalAppData%\Browsingway.Dev.Host`.
-- `dotnet test Browsingway.Tests -p:Platform=x64` runs the tests, most of them with the real renderer.
+- `dotnet test Browsingway.Tests -p:Platform=x64` runs the tests, most of them with the real renderer. Set the environment variable `BROWSINGWAY_TEST_TRANSPORT` to `SharedMemory` to run them like on a system that can't share textures.
 - `Browsingway.Dev.Support` contains the stand-ins for Dalamud that the tests and the dev app use.
 - `Browsingway.SamplePlugin` shows how to use the API, its [README](Browsingway.SamplePlugin/README.md) explains how to try it in the game.
 - Pages of debug builds can be inspected at `http://localhost:9223` or with `chrome://inspect`.

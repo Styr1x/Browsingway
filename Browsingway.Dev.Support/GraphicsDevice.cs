@@ -28,7 +28,7 @@ internal sealed unsafe class GraphicsDevice
 	/// <summary>
 	/// Reads a pixel as 0xAARRGGBB.
 	/// </summary>
-	public uint ReadPixel(ImGuiSharedTexture texture, int x, int y)
+	public uint ReadPixel(ImGuiTexture texture, int x, int y)
 	{
 		lock (_contextLock)
 		{

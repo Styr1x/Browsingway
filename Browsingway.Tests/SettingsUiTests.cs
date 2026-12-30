@@ -1,3 +1,4 @@
+using Browsingway.Common.Ipc;
 using Browsingway.Dev.Support;
 using Browsingway.Services;
 using Browsingway.Services.PluginIpc;
@@ -73,6 +74,36 @@ public sealed class SettingsUiTests : IDisposable
 		for (int i = 0; i < 3; i++) Frame(general.Draw);
 
 		Assert.False(general.IsDirty());
+	}
+
+	[Fact]
+	public void FrameTransportIsSaved()
+	{
+		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }), _ => true);
+
+		general._frameTransport = FrameTransportSetting.SharedMemory;
+		Assert.True(general.IsDirty());
+		general.ApplyChanges();
+
+		Assert.Equal(FrameTransportSetting.SharedMemory, _config.FrameTransport);
+		Assert.False(general.IsDirty());
+	}
+
+	[Fact]
+	public void HelpTellsWhatAutomaticUses()
+	{
+		FrameTransport? transport = null;
+		GeneralSettingsTab general = new(_config, new PluginPermissions(_config, () => { }), _ => true, () => transport);
+		Assert.Contains("as soon as the render process has started", general.GetTransportHelp());
+
+		transport = FrameTransport.SharedTexture;
+		Assert.Contains("currently uses: shared textures", general.GetTransportHelp());
+		transport = FrameTransport.SharedMemory;
+		Assert.Contains("currently uses: shared memory", general.GetTransportHelp());
+
+		// Only "Automatic" has to decide
+		general._frameTransport = FrameTransportSetting.SharedMemory;
+		Assert.DoesNotContain("currently uses", general.GetTransportHelp());
 	}
 
 	[Fact]

@@ -1,3 +1,4 @@
+using Browsingway.Common.Ipc;
 using Browsingway.Services;
 using Browsingway.Services.PluginIpc;
 using Browsingway.UI.Windows.SettingsTabs;
@@ -61,7 +62,8 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 		Func<bool> getActAvailable,
 		string pluginDir,
 		AllowedSites allowedSites,
-		PluginPermissions permissions)
+		PluginPermissions permissions,
+		Func<FrameTransport?>? getAutoTransport = null)
 		: base("Browsingway Settings###BrowsingwaySettings")
 	{
 		_services = services;
@@ -79,7 +81,7 @@ internal sealed partial class SettingsWindow : Window, IDisposable
 
 		// Initialize tabs
 		_generalTab = new GeneralSettingsTab(_config, permissions,
-			internalName => _services.PluginInterface.InstalledPlugins.Any(p => p.InternalName == internalName));
+			internalName => _services.PluginInterface.InstalledPlugins.Any(p => p.InternalName == internalName), getAutoTransport);
 		_allowedSites = allowedSites;
 		_allowedSites.SiteAdded += _generalTab.OnSiteAllowed;
 		_permissions = permissions;

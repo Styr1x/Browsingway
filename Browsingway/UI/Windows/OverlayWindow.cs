@@ -11,7 +11,6 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using System.Numerics;
-using TerraFX.Interop.Windows;
 
 namespace Browsingway.UI.Windows;
 
@@ -32,7 +31,8 @@ internal class OverlayWindow : Window, IDisposable
 	private Vector2 _size;
 	private (Vector2 Position, Vector2 Size)? _bounds;
 	private bool _hasRenderError;
-	private ImGuiSharedTexture? _textureHandler;
+	private ImGuiTexture? _textureHandler;
+	private bool _ownsTexture;
 	private Exception? _textureRenderException;
 	private bool _windowFocused;
 	private BaseVisibility _computedVisibility;
@@ -68,6 +68,7 @@ internal class OverlayWindow : Window, IDisposable
 	public Guid RenderGuid => _overlayConfig.Guid;
 	public BaseVisibility ComputedVisibility => _computedVisibility;
 	internal bool HasRenderError => _hasRenderError;
+	internal ImGuiTexture? Texture => _textureHandler;
 
 	/// <summary>
 	/// Gets the current content size of the window.
@@ -139,7 +140,7 @@ internal class OverlayWindow : Window, IDisposable
 	public void Dispose()
 	{
 		_renderProcessManager.Crashed -= OnRendererCrashed;
-		_textureHandler?.Dispose();
+		if (_ownsTexture) _textureHandler?.Dispose();
 		// Overlay removal is handled by sync - when overlay is removed from manager,
 		// next sync will not include it, and renderer will remove it
 	}
@@ -434,14 +435,30 @@ internal class OverlayWindow : Window, IDisposable
 		return flags;
 	}
 
-	public void SetTexture(HANDLE handle)
+	/// <summary>
+	/// Shows a texture that belongs to someone else, who has to keep it alive.
+	/// </summary>
+	public void SetTexture(ImGuiTexture texture)
+	{
+		_hasRenderError = false;
+		_textureRenderException = null;
+		if (_ownsTexture) _textureHandler?.Dispose();
+		_textureHandler = texture;
+		_ownsTexture = false;
+	}
+
+	/// <summary>
+	/// Shows the texture that the renderer has announced.
+	/// </summary>
+	public void SetTexture(UpdateFrameMessage msg)
 	{
 		_hasRenderError = false;
 
-		ImGuiSharedTexture? oldTextureHandler = _textureHandler;
+		ImGuiTexture? oldTextureHandler = _ownsTexture ? _textureHandler : null;
 		try
 		{
-			_textureHandler = new ImGuiSharedTexture(handle);
+			_textureHandler = _renderProcessManager.Textures.Create(msg);
+			_ownsTexture = true;
 			oldTextureHandler?.Dispose();
 			_textureRenderException = null;
 		}

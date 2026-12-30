@@ -76,6 +76,15 @@ enum WebContentKind : ubyte
     Plugin
 }
 
+// How the frame data gets from the renderer to the plugin
+enum FrameTransport : ubyte
+{
+    // Texture of the renderer that the game opens, nothing is copied
+    SharedTexture = 0,
+    // Pixels in shared memory that the plugin uploads, see SharedFrameBuffer. For systems that can't share textures (Wine).
+    SharedMemory
+}
+
 enum KeyEventType : ubyte
 {
     KeyDown = 0,

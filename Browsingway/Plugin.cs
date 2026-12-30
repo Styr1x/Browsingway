@@ -113,6 +113,7 @@ public class Plugin : IDalamudPlugin
 
 		// Load configuration
 		_config = ConfigurationLoader.Load(_services);
+		_renderProcess.Textures.Setting = _config.FrameTransport;
 
 		AllowedSites allowedSites = new(_config, () => _services.PluginInterface.SavePluginConfig(_config));
 
@@ -130,7 +131,8 @@ public class Plugin : IDalamudPlugin
 			() => _actManager.IsRunning,
 			_pluginDir,
 			allowedSites,
-			permissions);
+			permissions,
+			() => _renderProcess.Textures.AutoTransport);
 
 		_windowSystem.AddWindow(_settingsWindow);
 
@@ -158,6 +160,7 @@ public class Plugin : IDalamudPlugin
 
 		_chatLinkHandler = new ChatLinkHandler(_services, _config, _browserWindow.OpenUrl);
 		_settingsWindow.Saved += _chatLinkHandler.ApplyConfig;
+		_settingsWindow.Saved += () => _renderProcess.Textures.Setting = _config.FrameTransport;
 
 		// Create command handler
 		_commandHandler = new OverlayCommandHandler(
@@ -190,14 +193,11 @@ public class Plugin : IDalamudPlugin
 
 	private void OnRendererReady(RendererReadyMessage msg)
 	{
-		if (!msg.HasDxSharedTexturesSupport)
-		{
-			_services.PluginLog.Error("Could not initialize shared textures transport. Browsingway will not work.");
-			return;
-		}
-
 		_services.Framework.RunOnFrameworkThread(() =>
 		{
+			// Decides how the frame data gets here, the sync below tells the renderer
+			_renderProcess?.Textures.OnRendererReady(msg);
+
 			// Initial load of overlays from config
 			_overlayManager?.ReloadAllFromConfig(_config!, _actManager.IsRunning);
 

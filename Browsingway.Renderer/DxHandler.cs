@@ -9,6 +9,7 @@ namespace Browsingway.Renderer;
 internal static unsafe class DxHandler
 {
 	private static ID3D11Device* _device;
+	private static ID3D11Texture2D* _probeTexture;
 
 	public static ID3D11Device* Device => _device;
 
@@ -89,8 +90,68 @@ internal static unsafe class DxHandler
 		return true;
 	}
 
+	/// <summary>
+	/// Creates a small shared texture that stays until the end. The plugin tries to open it, to find out if textures
+	/// can be shared on this system (not with every version of Wine).
+	/// </summary>
+	/// <returns>Its handle, or zero if it failed.</returns>
+	public static IntPtr CreateProbeTexture()
+	{
+		if (_probeTexture != null)
+		{
+			_probeTexture->Release();
+			_probeTexture = null;
+		}
+
+		D3D11_TEXTURE2D_DESC desc = new()
+		{
+			Width = 16,
+			Height = 16,
+			MipLevels = 1,
+			ArraySize = 1,
+			Format = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
+			SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
+			Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
+			BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE,
+			MiscFlags = (uint)D3D11_RESOURCE_MISC_FLAG.D3D11_RESOURCE_MISC_SHARED
+		};
+
+		ID3D11Texture2D* texture;
+		HRESULT hr = _device->CreateTexture2D(&desc, null, &texture);
+		if (hr.FAILED)
+		{
+			Console.Error.WriteLine($"Could not create a shared texture: {hr}");
+			return IntPtr.Zero;
+		}
+
+		_probeTexture = texture;
+
+		IDXGIResource* resource;
+		Guid resourceGuid = typeof(IDXGIResource).GUID;
+		HANDLE handle = HANDLE.NULL;
+		if (((IUnknown*)texture)->QueryInterface(&resourceGuid, (void**)&resource).SUCCEEDED)
+		{
+			resource->GetSharedHandle(&handle);
+			resource->Release();
+		}
+
+		// Other devices only see what was submitted
+		ID3D11DeviceContext* context;
+		_device->GetImmediateContext(&context);
+		context->Flush();
+		context->Release();
+
+		return (IntPtr)handle.Value;
+	}
+
 	public static void Shutdown()
 	{
+		if (_probeTexture != null)
+		{
+			_probeTexture->Release();
+			_probeTexture = null;
+		}
+
 		if (_device != null)
 		{
 			_device->Release();

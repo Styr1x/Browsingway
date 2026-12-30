@@ -94,19 +94,19 @@ public sealed partial class RendererTests : IDisposable
 			<div id="box" style="width: 40px; height: 40px"></div>
 			<script>setTimeout(() => { box.style.background = 'rgb(255, 0, 0)'; fetch('/changed'); }, 1500)</script>
 			""");
-		ulong handle = 0;
-		void OnTexture(UpdateTextureMessage msg)
+		UpdateFrameMessage? announced = null;
+		void OnFrame(UpdateFrameMessage msg)
 		{
-			if (new Guid(msg.Guid.Span) == _guid) handle = msg.TextureHandle;
+			if (new Guid(msg.Guid.Span) == _guid) announced = msg;
 		}
 
-		_fixture.Rpc.UpdateTexture += OnTexture;
+		_fixture.Rpc.UpdateFrame += OnFrame;
 		Sync("/partial");
 		_fixture.WaitUntil(() => _server.Hits("/changed") > 0, "the box has changed");
 		_fixture.Run(0.5);
-		_fixture.Rpc.UpdateTexture -= OnTexture;
+		_fixture.Rpc.UpdateFrame -= OnFrame;
 
-		using UI.ImGuiSharedTexture texture = new((TerraFX.Interop.Windows.HANDLE)handle);
+		using ImGuiTexture texture = _fixture.RenderProcess.Textures.Create(announced!);
 		Assert.Equal($"{0xFFFF0000:X8}", $"{_fixture.Graphics.ReadPixel(texture, 10, 10):X8}");
 		Assert.Equal($"{0x80FFFFFF:X8}", $"{_fixture.Graphics.ReadPixel(texture, 200, 200):X8}");
 	}
@@ -117,14 +117,14 @@ public sealed partial class RendererTests : IDisposable
 	private uint PaintPage(string path)
 	{
 		uint? pixel = null;
-		void OnTexture(UpdateTextureMessage msg)
+		void OnFrame(UpdateFrameMessage msg)
 		{
 			if (new Guid(msg.Guid.Span) != _guid) return;
-			using UI.ImGuiSharedTexture texture = new((TerraFX.Interop.Windows.HANDLE)msg.TextureHandle);
+			using ImGuiTexture texture = _fixture.RenderProcess.Textures.Create(msg);
 			pixel = _fixture.Graphics.ReadPixel(texture, 200, 200);
 		}
 
-		_fixture.Rpc.UpdateTexture += OnTexture;
+		_fixture.Rpc.UpdateFrame += OnFrame;
 		Sync(path);
 		_fixture.WaitUntil(() => _server.Hits(path) > 0, "the page is open");
 		_fixture.Run(0.5);
@@ -133,7 +133,7 @@ public sealed partial class RendererTests : IDisposable
 		pixel = null;
 		Sync(path, 410);
 		_fixture.WaitUntil(() => pixel != null, "the page is painted");
-		_fixture.Rpc.UpdateTexture -= OnTexture;
+		_fixture.Rpc.UpdateFrame -= OnFrame;
 
 		return pixel!.Value;
 	}
@@ -155,7 +155,7 @@ public sealed partial class RendererTests : IDisposable
 		for (int i = 0; i < 60; i++)
 		{
 			current = Guid.NewGuid();
-			_ = _fixture.Rpc.SyncWebContents([CreateState(current, "/page", 400)]);
+			_ = _fixture.Sync([CreateState(current, "/page", 400)]);
 			Assert.True(isOpen.WaitOne(TimeSpan.FromSeconds(5)), $"Page {i} was not opened");
 		}
 
@@ -237,7 +237,7 @@ public sealed partial class RendererTests : IDisposable
 		{
 			WebContentState state = CreateState(_guid, "/tone", 400);
 			state.Muted = isMuted;
-			_ = _fixture.Rpc.SyncWebContents([state]);
+			_ = _fixture.Sync([state]);
 		}
 
 		float peak = 0;
@@ -274,7 +274,7 @@ public sealed partial class RendererTests : IDisposable
 		}
 
 		_fixture.Rpc.SetCursor += OnSetCursor;
-		_ = _fixture.Rpc.SyncWebContents([CreateState(_guid, "/box", 400)]);
+		_ = _fixture.Sync([CreateState(_guid, "/box", 400)]);
 		_fixture.WaitUntil(() => _server.Hits("/painted") == 1, "the box is painted");
 		_fixture.Run(0.5);
 
@@ -324,6 +324,77 @@ public sealed partial class RendererTests : IDisposable
 		Assert.False(isReady);
 		Assert.False(_fixture.RenderProcess.Process.HasExited);
 		Assert.Equal([], NativeWindows.GetTitles(_fixture.RenderProcess.Process.Id));
+	}
+
+	/// <summary>
+	/// E.g. if it can't find the graphics card of the game.
+	/// </summary>
+	[RendererFact]
+	public unsafe void RendererWithoutGraphicsDeviceUsesSharedMemory()
+	{
+		_ = _fixture.Rpc;
+		_server.Page("/red", "<body style='margin: 0; background: rgb(255, 0, 0)'>");
+		string name = $"BrowsingwayTests{Guid.NewGuid():N}";
+		DirectoryInfo cache = Directory.CreateTempSubdirectory("BrowsingwayTests");
+		using BrowsingwayRpc rpc = new(name);
+		RendererReadyMessage? ready = null;
+		UpdateFrameMessage? announced = null;
+		rpc.RendererReady += msg => ready = msg;
+		rpc.UpdateFrame += msg => announced = msg;
+		using Process renderer = Process.Start(new ProcessStartInfo(Path.Combine(DevPaths.PluginDir, "renderer", "Browsingway.Renderer.exe"),
+			RenderParamsSerializer.Serialize(new RenderParams
+			{
+				ParentPid = Environment.ProcessId,
+				DalamudAssemblyDir = AppContext.BaseDirectory,
+				CefAssemblyDir = Path.Combine(DevPaths.InstalledConfigDir, "dependencies", "cef"),
+				CefCacheDir = cache.FullName,
+				DxgiAdapterLuidLow = 0x12345,
+				DxgiAdapterLuidHigh = 0x678,
+				KeepAliveHandleName = $"{name}KeepAlive",
+				IpcChannelName = name
+			})) { UseShellExecute = false, CreateNoWindow = true })!;
+
+		try
+		{
+			_fixture.WaitUntil(() => ready != null, "the renderer is ready", 20);
+			Assert.False(ready!.HasDxSharedTexturesSupport);
+
+			// Even if the plugin asks for shared textures
+			_ = rpc.SyncWebContents([CreateState(_guid, "/red", 400)]);
+			_fixture.WaitUntil(() => announced != null, "the page is painted");
+			Assert.Equal(FrameTransport.SharedMemory, announced!.Transport);
+
+			// The first frame may be from before the page was loaded
+			using SharedFrameReader frames = SharedFrameReader.Open(renderer.Handle, (nint)announced.Handle, announced.BufferId);
+			uint pixel = 0;
+			_fixture.WaitUntil(() =>
+			{
+				if (frames.TryTake(out byte* pixels, out _))
+				{
+					pixel = ((uint*)pixels)[(200 * frames.Width) + 200];
+					frames.Release();
+				}
+
+				return pixel == 0xFFFF0000;
+			}, "the page is red");
+		}
+		finally
+		{
+			using (EventWaitHandle keepAlive = new(false, EventResetMode.ManualReset, $"{name}KeepAlive"))
+			{
+				keepAlive.Set();
+			}
+
+			if (!renderer.WaitForExit(5000)) renderer.Kill(true);
+			try
+			{
+				cache.Delete(true);
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+			{
+				// Chromium still has files open, Windows cleans up
+			}
+		}
 	}
 
 	[RendererFact]
@@ -409,14 +480,14 @@ public sealed partial class RendererTests : IDisposable
 			Zoom = 100, CustomCss = "", CustomJs = "", Kind = WebContentKind.Plugin, Transparent = true
 		};
 		if (hasOwnContent) _ = _fixture.Rpc.SetPluginContent(_guid, First, null);
-		_ = _fixture.Rpc.SyncWebContents([CreateState("/early-1")]);
+		_ = _fixture.Sync([CreateState("/early-1")]);
 		if (hasOwnContent)
 		{
 			_ = _fixture.Rpc.SetPluginContent(_guid, First, null);
 			_ = _fixture.Rpc.SetPluginContent(_guid, Second, null);
 		}
 
-		_ = _fixture.Rpc.SyncWebContents([CreateState("/early-2")]);
+		_ = _fixture.Sync([CreateState("/early-2")]);
 
 		_fixture.WaitUntil(() => loaded > 0, "the second page is loaded");
 
@@ -436,7 +507,7 @@ public sealed partial class RendererTests : IDisposable
 		for (int round = 0; round < 3; round++)
 		{
 			int hits = _server.Hits("/animated-started");
-			_ = _fixture.Rpc.SyncWebContents(Enumerable.Range(0, 5).Select(i => new WebContentState
+			_ = _fixture.Sync(Enumerable.Range(0, 5).Select(i => new WebContentState
 			{
 				Guid = Guid.NewGuid().ToByteArray(), Id = $"Animated {i}", Url = _server.Url("/animated"), Width = 800, Height = 600, Framerate = 144,
 				Zoom = 100, CustomCss = "", CustomJs = "", Transparent = true
@@ -517,7 +588,7 @@ public sealed partial class RendererTests : IDisposable
 		};
 		string start = _server.Url("/start");
 		_server.Page("/start", "<script>fetch('/started')</script>");
-		_ = _fixture.Rpc.SyncWebContents([CreateState(start)]);
+		_ = _fixture.Sync([CreateState(start)]);
 		_fixture.WaitUntil(() => _server.Hits("/started") == 1, "the first page is open");
 
 		using TestServer act = new(_fixture.ActPort);
@@ -529,7 +600,7 @@ public sealed partial class RendererTests : IDisposable
 			new WebSocket('{{program.Url("/act-ws").Replace("http", "ws")}}').onerror = () => fetch('/ws-failed');
 			</script>
 			""");
-		_ = _fixture.Rpc.SyncWebContents([CreateState(websiteUrl)]);
+		_ = _fixture.Sync([CreateState(websiteUrl)]);
 
 		if (isAllowed)
 		{
@@ -557,7 +628,7 @@ public sealed partial class RendererTests : IDisposable
 
 	private void Sync(string path, int width = 400)
 	{
-		_ = _fixture.Rpc.SyncWebContents([CreateState(_guid, path, width)]);
+		_ = _fixture.Sync([CreateState(_guid, path, width)]);
 	}
 
 	private WebContentState CreateState(Guid guid, string path, int width) => new()

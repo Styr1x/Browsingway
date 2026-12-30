@@ -8,7 +8,6 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using TerraFX.Interop.Windows;
 using Cursor = Browsingway.Common.Ipc.Cursor;
 
 namespace Browsingway.Services.PluginIpc;
@@ -36,10 +35,9 @@ internal sealed class PluginWebContent
 	private readonly RenderProcessManager _renderProcessManager;
 	private readonly Action _requestSync;
 	private readonly WebContentInput _input;
-	private readonly Queue<(int Frame, ImGuiSharedTexture Texture)> _oldTextures = [];
+	private readonly Queue<(int Frame, ImGuiTexture Texture)> _oldTextures = [];
 
-	private ImGuiSharedTexture? _texture;
-	private HANDLE _textureHandle;
+	private ImGuiTexture? _texture;
 	private Cursor? _cursor;
 	private long? _lastUse;
 	private int? _contentSentTo; // number of the renderer that has the current content
@@ -102,7 +100,7 @@ internal sealed class PluginWebContent
 		if (window == null) return;
 
 		// It gets the next changes, but has to know the current state
-		if (_texture != null) window.SetTexture(_textureHandle);
+		if (_texture != null) window.SetTexture(_texture);
 		if (_cursor != null) window.SetCursor(_cursor.Value);
 	}
 
@@ -179,6 +177,8 @@ internal sealed class PluginWebContent
 
 		if (_texture != null)
 		{
+			_texture.Update();
+
 			// The texture has another size for a moment after resizing
 			ImDrawListPtr drawList = ImGui.GetWindowDrawList();
 			drawList.PushClipRect(position, position + size, true);
@@ -201,9 +201,10 @@ internal sealed class PluginWebContent
 	/// <summary>
 	/// Gets the current picture, it is only valid for this frame.
 	/// </summary>
-	public ImGuiSharedTexture? GetTexture()
+	public ImGuiTexture? GetTexture()
 	{
 		MarkUsed();
+		_texture?.Update();
 		return _texture;
 	}
 
@@ -302,12 +303,12 @@ internal sealed class PluginWebContent
 		}
 	}
 
-	public void SetTexture(HANDLE handle)
+	public void SetTexture(UpdateFrameMessage msg)
 	{
-		ImGuiSharedTexture texture;
+		ImGuiTexture texture;
 		try
 		{
-			texture = new ImGuiSharedTexture(handle);
+			texture = _renderProcessManager.Textures.Create(msg);
 		}
 		catch (Exception e)
 		{
@@ -318,8 +319,9 @@ internal sealed class PluginWebContent
 
 		RetireTexture();
 		_texture = texture;
-		_textureHandle = handle;
-		Window?.SetTexture(handle);
+
+		// One texture for both, the frame data in shared memory can only be taken once
+		Window?.SetTexture(texture);
 	}
 
 	public void SetCursor(Cursor cursor)
@@ -334,7 +336,7 @@ internal sealed class PluginWebContent
 	/// <summary>
 	/// It is removed. Returns the textures, they have to be disposed later.
 	/// </summary>
-	public IEnumerable<(int Frame, ImGuiSharedTexture Texture)> Close()
+	public IEnumerable<(int Frame, ImGuiTexture Texture)> Close()
 	{
 		_input.Release();
 		_input.KeepFocus = false;

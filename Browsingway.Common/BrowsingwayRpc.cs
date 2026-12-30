@@ -11,7 +11,7 @@ public class BrowsingwayRpc(string name) : RpcBase(name)
 	// Events from the renderer
 	public event Action<SetCursorMessage>? SetCursor;
 	public event Action<RendererReadyMessage>? RendererReady;
-	public event Action<UpdateTextureMessage>? UpdateTexture;
+	public event Action<UpdateFrameMessage>? UpdateFrame;
 	public event Action<UrlChangedMessage>? UrlChanged;
 	public event Action<OpenTabMessage>? OpenTab;
 	public event Action<FaviconMessage>? Favicon;
@@ -20,11 +20,15 @@ public class BrowsingwayRpc(string name) : RpcBase(name)
 
 	// Declarative state sync - sends the states of all web contents to renderer
 	// allowedSites: the only sites browser tabs may open, null for no restriction
-	public async Task SyncWebContents(IReadOnlyList<WebContentState> webContents, IReadOnlyList<string>? allowedSites = null)
+	public async Task SyncWebContents(IReadOnlyList<WebContentState> webContents, IReadOnlyList<string>? allowedSites = null,
+		FrameTransport transport = FrameTransport.SharedTexture)
 	{
 		await SendCall(new RpcCall()
 		{
-			SyncWebContents = new SyncWebContentsMessage() { WebContents = webContents.ToList(), RestrictSites = allowedSites != null, AllowedSites = allowedSites?.ToList() }
+			SyncWebContents = new SyncWebContentsMessage()
+			{
+				WebContents = webContents.ToList(), RestrictSites = allowedSites != null, AllowedSites = allowedSites?.ToList(), Transport = transport
+			}
 		});
 	}
 
@@ -89,8 +93,8 @@ public class BrowsingwayRpc(string name) : RpcBase(name)
 			case { RendererReady: not null }:
 				RendererReady?.Invoke(call.RendererReady);
 				break;
-			case { UpdateTexture: not null }:
-				UpdateTexture?.Invoke(call.UpdateTexture);
+			case { UpdateFrame: not null }:
+				UpdateFrame?.Invoke(call.UpdateFrame);
 				break;
 			case { UrlChanged: not null }:
 				UrlChanged?.Invoke(call.UrlChanged);

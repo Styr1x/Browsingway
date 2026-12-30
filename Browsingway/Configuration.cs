@@ -20,6 +20,7 @@ internal sealed class Configuration : IPluginConfiguration
 
 	// General
 	public RenderingBackend Backend { get; set; } = RenderingBackend.CEF;
+	public FrameTransportSetting FrameTransport { get; set; } = FrameTransportSetting.Auto;
 
 	// Browser
 	public bool OpenLinksFromChat { get; set; }
@@ -219,6 +220,18 @@ public enum VisibilityAction
 public enum RenderingBackend
 {
 	CEF
+}
+
+/// <summary>
+/// How the frame data gets from the render process to the game, see <see cref="Common.Ipc.FrameTransport"/>.
+/// </summary>
+[JsonConverter(typeof(StringEnumConverter))]
+public enum FrameTransportSetting
+{
+	/// <summary>Shared textures if they work on this system, shared memory otherwise.</summary>
+	Auto,
+	SharedTexture,
+	SharedMemory
 }
 
 [JsonConverter(typeof(StringEnumConverter))]

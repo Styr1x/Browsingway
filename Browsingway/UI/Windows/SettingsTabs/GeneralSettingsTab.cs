@@ -1,4 +1,5 @@
 using Browsingway.Common;
+using Browsingway.Common.Ipc;
 using Browsingway.Services;
 using Browsingway.Services.PluginIpc;
 using Dalamud.Bindings.ImGui;
@@ -16,9 +17,11 @@ internal class GeneralSettingsTab
 	private readonly Configuration _config;
 	private readonly PluginPermissions _permissions;
 	private readonly Func<string, bool> _isPluginInstalled;
+	private readonly Func<FrameTransport?>? _getAutoTransport;
 
 	// Edit state, _config is not modified until ApplyChanges
 	private RenderingBackend _backend;
+	internal FrameTransportSetting _frameTransport;
 	internal bool _openLinksFromChat;
 	internal bool _onlyAllowedSites;
 	internal readonly List<string> _allowedSites = [];
@@ -27,17 +30,20 @@ internal class GeneralSettingsTab
 	internal readonly Dictionary<string, bool> _pluginPermissions = []; // without the removed ones
 
 	/// <param name="isPluginInstalled">Gets the internal name of another plugin.</param>
-	public GeneralSettingsTab(Configuration config, PluginPermissions permissions, Func<string, bool> isPluginInstalled)
+	/// <param name="getAutoTransport">Gets how the frame data is transported with "Automatic", null if that isn't known yet.</param>
+	public GeneralSettingsTab(Configuration config, PluginPermissions permissions, Func<string, bool> isPluginInstalled, Func<FrameTransport?>? getAutoTransport = null)
 	{
 		_config = config;
 		_permissions = permissions;
 		_isPluginInstalled = isPluginInstalled;
+		_getAutoTransport = getAutoTransport;
 		RevertChanges();
 	}
 
 	public bool IsDirty()
 	{
 		return _backend != _config.Backend
+			|| _frameTransport != _config.FrameTransport
 			|| _openLinksFromChat != _config.OpenLinksFromChat
 			|| _browserStartPage != _config.BrowserStartPage
 			|| _onlyAllowedSites != _config.OnlyAllowedSites
@@ -48,6 +54,7 @@ internal class GeneralSettingsTab
 	public void ApplyChanges()
 	{
 		_config.Backend = _backend;
+		_config.FrameTransport = _frameTransport;
 		_config.OpenLinksFromChat = _openLinksFromChat;
 		_config.BrowserStartPage = _browserStartPage;
 		_config.OnlyAllowedSites = _onlyAllowedSites;
@@ -69,6 +76,7 @@ internal class GeneralSettingsTab
 	public void RevertChanges()
 	{
 		_backend = _config.Backend;
+		_frameTransport = _config.FrameTransport;
 		_openLinksFromChat = _config.OpenLinksFromChat;
 		_browserStartPage = _config.BrowserStartPage;
 		_onlyAllowedSites = _config.OnlyAllowedSites;
@@ -128,6 +136,29 @@ internal class GeneralSettingsTab
 		if (ImGui.IsItemHovered())
 		{
 			ImGui.SetTooltip($"Chromium Embedded Framework, active version:\n{DependencyManager._cefVersion}");
+		}
+
+		ImGuiHelpers.ScaledDummy(5);
+		ImGui.Text("Frame transport");
+		ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
+		if (ImGui.BeginCombo("##FrameTransport", GetTransportDisplayName(_frameTransport)))
+		{
+			foreach (FrameTransportSetting transport in Enum.GetValues<FrameTransportSetting>())
+			{
+				if (ImGui.Selectable(GetTransportDisplayName(transport), _frameTransport == transport))
+				{
+					_frameTransport = transport;
+				}
+			}
+
+			ImGui.EndCombo();
+		}
+
+		ImGui.SameLine();
+		ImGui.TextDisabled("?");
+		if (ImGui.IsItemHovered())
+		{
+			ImGui.SetTooltip(GetTransportHelp());
 		}
 
 		ImGuiHelpers.ScaledDummy(10);
@@ -199,6 +230,33 @@ internal class GeneralSettingsTab
 
 		ImGui.Unindent();
 	}
+
+	internal string GetTransportHelp()
+	{
+		string help = "How the frame data of the pages gets into the game.\n"
+			+ "Shared textures are the fastest way, but don't work with every version of Wine or Proton.\n"
+			+ "Shared memory works everywhere, but costs some performance.\n"
+			+ "Automatic uses shared textures if they work. Try shared memory if overlays stay empty.";
+		if (_frameTransport != FrameTransportSetting.Auto)
+		{
+			return help;
+		}
+
+		return help + "\n\n" + _getAutoTransport?.Invoke() switch
+		{
+			FrameTransport.SharedTexture => "Automatic currently uses: shared textures",
+			FrameTransport.SharedMemory => "Automatic currently uses: shared memory, the game can't use the textures of the render process",
+			_ => "Automatic decides as soon as the render process has started."
+		};
+	}
+
+	private static string GetTransportDisplayName(FrameTransportSetting transport) => transport switch
+	{
+		FrameTransportSetting.Auto => "Automatic",
+		FrameTransportSetting.SharedTexture => "Shared textures",
+		FrameTransportSetting.SharedMemory => "Shared memory",
+		_ => transport.ToString()
+	};
 
 	private static string GetBackendDisplayName(RenderingBackend backend) => backend switch
 	{

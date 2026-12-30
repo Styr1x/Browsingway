@@ -1,3 +1,4 @@
+using Browsingway.Common.Ipc;
 using Browsingway.Interop;
 using Browsingway.UI.Windows;
 using Dalamud.Bindings.ImGui;
@@ -60,7 +61,7 @@ public sealed class OverlayWindowTests(RendererFixture fixture) : UiTest(fixture
 		OverlayWindow window = WindowSystem.Windows.OfType<OverlayWindow>().Single();
 
 		// E.g. on Linux if the graphics driver can't share textures
-		window.SetTexture((HANDLE)(nint)0x1234);
+		window.SetTexture(new UpdateFrameMessage { Guid = Guid.NewGuid().ToByteArray(), Handle = 0x1234 });
 		Assert.True(window.HasRenderError);
 		Run(0.1);
 		Assert.Contains(log, l => l.StartsWith("[ERR]") && l.Contains("Broken"));

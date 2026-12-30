@@ -95,6 +95,7 @@ public sealed class ConfigurationLoaderTests : IDisposable
 	public void EnumsAreStoredWithTheirNames()
 	{
 		Assert.Equal(["CEF"], GetStoredNames<RenderingBackend>());
+		Assert.Equal(["Auto", "SharedMemory", "SharedTexture"], GetStoredNames<FrameTransportSetting>());
 		Assert.Equal(["ActAvailable", "InCombat", "InDuty", "InPvp", "LoggedIn"], GetStoredNames<VisibilityTrigger>());
 		Assert.Equal(["Disable", "Enable", "Hide", "Show"], GetStoredNames<VisibilityAction>());
 		Assert.Equal(["Disabled", "Hidden", "Visible"], GetStoredNames<BaseVisibility>());

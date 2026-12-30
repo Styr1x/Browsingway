@@ -24,6 +24,8 @@ internal static class Program
 	// The only sites browser tabs may open, null for no restriction
 	private static volatile string[]? _allowedSites;
 
+	private static bool _hasDevice;
+	private static FrameTransport? _transport;
 	private static bool _isShuttingDown;
 	private static readonly object _lockIpc = new();
 
@@ -69,7 +71,8 @@ internal static class Program
 
 		AppDomain.CurrentDomain.FirstChanceException += (_, e) => Console.Error.WriteLine(e.Exception.ToString());
 
-		bool dxRunning = DxHandler.Initialise(new LUID {LowPart = args.DxgiAdapterLuidLow, HighPart = args.DxgiAdapterLuidHigh});
+		// Without it the frame data goes through shared memory
+		_hasDevice = DxHandler.Initialise(new LUID {LowPart = args.DxgiAdapterLuidLow, HighPart = args.DxgiAdapterLuidHigh});
 		// Can't be opened anymore with reduced rights
 		_rpc = new RendererRpc(args.IpcChannelName);
 
@@ -86,7 +89,7 @@ internal static class Program
 		Console.WriteLine("Notifying on ready state.");
 
 		// Notify plugin that render process is running
-		_ = _rpc.RendererReady(dxRunning);
+		_ = _rpc.RendererReady(_hasDevice, _hasDevice ? DxHandler.CreateProbeTexture() : IntPtr.Zero);
 
 		Console.WriteLine("Waiting...");
 
@@ -135,6 +138,14 @@ internal static class Program
 				return;
 
 			_allowedSites = msg.RestrictSites ? [.. msg.AllowedSites ?? []] : null;
+			FrameTransport transport = _hasDevice ? msg.Transport : FrameTransport.SharedMemory;
+			if (transport != _transport)
+			{
+				_transport = transport;
+				Console.WriteLine(transport == FrameTransport.SharedMemory
+					? $"Sending frame data through shared memory{(_hasDevice ? "" : ", there is no graphics device")}."
+					: "Sending frame data as shared textures.");
+			}
 
 			var desiredGuids = new HashSet<Guid>();
 
@@ -150,18 +161,19 @@ internal static class Program
 					{
 						existing.Dispose();
 						_webContents.Remove(guid);
-						CreateWebContent(guid, state);
+						CreateWebContent(guid, state, transport);
 					}
 					else
 					{
 						// Update the existing one
+						existing.RenderHandler.SetTransport(transport);
 						existing.Update(state);
 					}
 				}
 				else
 				{
 					// Create a new one
-					CreateWebContent(guid, state);
+					CreateWebContent(guid, state, transport);
 				}
 			}
 
@@ -179,16 +191,16 @@ internal static class Program
 		}
 	}
 
-	private static void CreateWebContent(Guid guid, WebContentState state)
+	private static void CreateWebContent(Guid guid, WebContentState state, FrameTransport transport)
 	{
 		Size size = new(state.Width, state.Height);
-		var renderHandler = new TextureRenderHandler(size);
+		var renderHandler = new RenderHandler(size, transport);
 
 		WebContent webContent = new(state, _pluginContents.GetValueOrDefault(guid), url => _allowedSites is not { } sites || UrlFilter.IsAllowed(url, sites), renderHandler);
 
-		renderHandler.TextureReady += (_, handle) =>
+		renderHandler.FrameReady += (_, source) =>
 		{
-			_ = _rpc.UpdateTexture(guid, handle);
+			_ = _rpc.UpdateFrame(guid, source.Handle, source.Transport, source.Id);
 		};
 
 		renderHandler.CursorChanged += (_, cursor) =>

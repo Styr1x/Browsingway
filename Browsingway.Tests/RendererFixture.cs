@@ -1,4 +1,5 @@
 using Browsingway.Common;
+using Browsingway.Common.Ipc;
 using Browsingway.Dev.Support;
 using Browsingway.Services;
 using Browsingway.UI;
@@ -83,6 +84,16 @@ public sealed class RendererFixture : IDisposable
 	internal GraphicsDevice Graphics { get; }
 	internal FakeDalamud Dalamud { get; }
 	internal int ReadyCount => _readyCount;
+
+	/// <summary>
+	/// How the frame data gets here in all tests that don't choose it on their own. Set BROWSINGWAY_TEST_TRANSPORT to SharedMemory
+	/// to run everything like on a system that can't share textures.
+	/// </summary>
+	internal static FrameTransportSetting DefaultTransport { get; } =
+		Enum.TryParse(Environment.GetEnvironmentVariable("BROWSINGWAY_TEST_TRANSPORT"), out FrameTransportSetting transport) ? transport : FrameTransportSetting.Auto;
+
+	/// <summary>What the current renderer has reported at its start.</summary>
+	internal RendererReadyMessage? LastReady { get; private set; }
 	internal BrowsingwayRpc Rpc => RenderProcess.Rpc!;
 
 	/// <summary>The renderer, gets started with the first access.</summary>
@@ -96,7 +107,13 @@ public sealed class RendererFixture : IDisposable
 				DependencyManager dependencies = new(Dalamud.Services, DevPaths.PluginDir, DevPaths.InstalledConfigDir);
 				_renderProcess = new RenderProcessManager(Dalamud.Services, Environment.ProcessId, DevPaths.PluginDir, _configDir.FullName, dependencies, RemoteDebuggingPort);
 				_renderProcess.AddLocalEndpoints(LocalEndpoints.Find([$"https://example.com/?OVERLAY_WS=ws://localhost:{ActPort}/ws"]));
-				_renderProcess.Rpc!.RendererReady += _ => Interlocked.Increment(ref _readyCount);
+				_renderProcess.Textures.Setting = DefaultTransport;
+				_renderProcess.Rpc!.RendererReady += msg =>
+				{
+					LastReady = msg;
+					_renderProcess.Textures.OnRendererReady(msg);
+					Interlocked.Increment(ref _readyCount);
+				};
 				_renderProcess.Start();
 				WaitUntil(() => ReadyCount > 0, "the renderer is ready", 20);
 			}
@@ -104,6 +121,11 @@ public sealed class RendererFixture : IDisposable
 			return _renderProcess;
 		}
 	}
+
+	/// <summary>
+	/// Sends the web contents that the renderer should have, like the plugin does it.
+	/// </summary>
+	internal Task Sync(IReadOnlyList<WebContentState> webContents) => Rpc.SyncWebContents(webContents, null, RenderProcess.Textures.Transport);
 
 	/// <summary>
 	/// Waits for a condition while keeping the renderer alive, like the plugin does it.

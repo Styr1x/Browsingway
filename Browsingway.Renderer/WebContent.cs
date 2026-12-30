@@ -22,7 +22,7 @@ internal class WebContent : IDisposable
 {
 	private readonly string _id;
 	private int _framerate;
-	public readonly TextureRenderHandler RenderHandler;
+	public readonly RenderHandler RenderHandler;
 	private ChromiumWebBrowser? _browser;
 	private string _url; // last requested URL, not the live address (see Update)
 	private float _zoom;
@@ -47,7 +47,7 @@ internal class WebContent : IDisposable
 	public event EventHandler<string>? NavigationBlocked;
 	public event EventHandler<JsonObject>? WebContentEvent;
 
-	public WebContent(WebContentState state, PluginContent? content, Func<string, bool> isSiteAllowed, TextureRenderHandler renderHandler)
+	public WebContent(WebContentState state, PluginContent? content, Func<string, bool> isSiteAllowed, RenderHandler renderHandler)
 	{
 		_id = state.Id;
 		_url = state.Url;

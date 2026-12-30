@@ -4,7 +4,6 @@ using Browsingway.Interop;
 using Browsingway.UI.Windows;
 using Dalamud.Interface.Windowing;
 using System.Diagnostics;
-using TerraFX.Interop.Windows;
 
 namespace Browsingway.Services;
 
@@ -63,14 +62,17 @@ internal sealed class OverlayManager : IDisposable
 		if (_renderProcessManager.Rpc != null)
 		{
 			_renderProcessManager.Rpc.SetCursor += OnSetCursor;
-			_renderProcessManager.Rpc.UpdateTexture += OnUpdateTexture;
+			_renderProcessManager.Rpc.UpdateFrame += OnUpdateFrame;
 		}
+
+		_renderProcessManager.Textures.TransportChanged += RequestSync;
 	}
 
 	public void Dispose()
 	{
 		_visibilityTracker.EnvironmentChanged -= OnVisibilityEnvironmentChanged;
 		_services.Framework.Update -= OnFrameworkUpdate;
+		_renderProcessManager.Textures.TransportChanged -= RequestSync;
 
 		foreach (var overlay in _overlays.Values)
 		{
@@ -161,7 +163,7 @@ internal sealed class OverlayManager : IDisposable
 			states.AddRange(GetPluginWebContentStates());
 		}
 
-		_renderProcessManager.Rpc.SyncWebContents(states, _allowedSites.GetRestriction()).FireAndForget(_services.PluginLog);
+		_renderProcessManager.Rpc.SyncWebContents(states, _allowedSites.GetRestriction(), _renderProcessManager.Textures.Transport).FireAndForget(_services.PluginLog);
 	}
 
 	#endregion
@@ -430,14 +432,16 @@ internal sealed class OverlayManager : IDisposable
 		});
 	}
 
-	private void OnUpdateTexture(Common.Ipc.UpdateTextureMessage msg)
+	private void OnUpdateFrame(Common.Ipc.UpdateFrameMessage msg)
 	{
 		_services.Framework.RunOnFrameworkThread(() =>
 		{
 			Guid guid = new(msg.Guid.Span);
-			if (_overlays.TryGetValue(guid, out var overlay))
+
+			// The browser window has its own texture for a tab. A second one would cost memory, and frame data in shared memory can only be taken once.
+			if (_overlays.TryGetValue(guid, out var overlay) && !_browserTabs.ContainsKey(guid))
 			{
-				overlay.SetTexture((HANDLE)msg.TextureHandle);
+				overlay.SetTexture(msg);
 			}
 		});
 	}

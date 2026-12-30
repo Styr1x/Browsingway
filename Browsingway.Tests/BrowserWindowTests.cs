@@ -563,26 +563,32 @@ public sealed class BrowserWindowTests : UiTest
 
 		int announced = 0;
 		ConcurrentQueue<string> blank = new();
-		void OnTexture(UpdateTextureMessage msg)
+		void OnFrame(UpdateFrameMessage msg)
 		{
 			if (new Guid(msg.Guid.Span) != guid) return;
 
-			// Look at it right away, blank textures get painted moments later
-			using ImGuiSharedTexture texture = new((TerraFX.Interop.Windows.HANDLE)msg.TextureHandle);
 			announced++;
+
+			// Frame data in shared memory can only be taken by the window, it is checked below
+			if (msg.Transport == FrameTransport.SharedMemory) return;
+
+			// Look at it right away, blank textures get painted moments later
+			using ImGuiTexture texture = Fixture.RenderProcess.Textures.Create(msg);
 			uint pixel = ReadPixel(texture);
 			if (pixel != 0xFFFFFFFF) blank.Enqueue($"{pixel:X8}");
 		}
 
-		Fixture.Rpc.UpdateTexture += OnTexture;
+		Fixture.Rpc.UpdateFrame += OnFrame;
 		for (int i = 0; i < 60; i++)
 		{
 			_windowSize -= new Vector2(4, 2);
 			Run(0.015);
+			uint shown = ReadPixel(_window.ActiveTab.Texture!);
+			if (shown != 0xFFFFFFFF) blank.Enqueue($"shown: {shown:X8}");
 		}
 
 		WaitUntil(() => _window.ActiveTab.Texture!.Size.X < _windowSize.X, "the texture has the final size");
-		Fixture.Rpc.UpdateTexture -= OnTexture;
+		Fixture.Rpc.UpdateFrame -= OnFrame;
 
 		Assert.True(announced > 0);
 		Assert.Empty(blank);
@@ -593,7 +599,7 @@ public sealed class BrowserWindowTests : UiTest
 	{
 		Server.Page("/page", "<title>page</title>");
 		Open("/page", "page");
-		ImGuiSharedTexture? oldTexture = _window.ActiveTab.Texture;
+		ImGuiTexture? oldTexture = _window.ActiveTab.Texture;
 
 		Fixture.RenderProcess.Process.Kill(true);
 
@@ -756,7 +762,7 @@ public sealed class BrowserWindowTests : UiTest
 		return _window.ActiveTab;
 	}
 
-	private uint ReadPixel(ImGuiSharedTexture texture) => Fixture.Graphics.ReadPixel(texture, 300, 300);
+	private uint ReadPixel(ImGuiTexture texture) => Fixture.Graphics.ReadPixel(texture, 300, 300);
 
 	private bool PressKey() => _window.WndProcMessage(WindowsMessage.WM_KEYDOWN, 'A', 0x1E0001).Handled;
 

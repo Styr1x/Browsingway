@@ -8,7 +8,8 @@ Browsingway is a Dalamud plugin for FFXIV. It renders web content with Chromium 
 Game process
   Browsingway.dll (Dalamud plugin)  <-- IPC --> other Dalamud plugins
         ^
-        | RPC (FlatBuffers over shared memory), textures are shared through Direct3D
+        | RPC (FlatBuffers over shared memory), textures are shared through Direct3D.
+        | Where that doesn't work (Wine): raw pixels in shared memory (`SharedFrameBuffer`), never through the RPC
         v
 Browsingway.Renderer.exe (CefSharp, starts the processes of Chromium)
 ```
@@ -36,6 +37,9 @@ Use these words in code, comments and documentation:
   - **Browser tab**: part of the browser window
   - **Plugin web content**: belongs to another plugin (`PluginWebContent`)
 - **Page**: only what is currently loaded in a web content. Following a link opens another page in the same web content.
+- **Frame**: one complete painted state of a web content, as the game shows it
+- **Layers**: what Chromium paints, the view with the page and a popup on top (e.g. an open dropdown). Together they become a frame.
+- **Frame data**: the pixels of the frames. The **frame transport** is the way they get from the renderer to the plugin, as a shared texture or through shared memory.
 - **RPC**: messages between the plugin and the renderer
 - **IPC**: functions for other plugins, everything about it is in `Browsingway/Services/PluginIpc`
 
@@ -51,6 +55,7 @@ dotnet test Browsingway.Tests -p:Platform=x64
 - FlatSharp generates the code for the schemas during the build.
 - `DependencyManager._cefVersion` has to match the version of the CefSharp package.
 - Some tests depend on the real state of the keyboard, typing meanwhile can let them fail.
+- `BROWSINGWAY_TEST_TRANSPORT=SharedMemory` runs all tests with the frame data in shared memory, do that after changes to textures or painting.
 
 ## Rules
 
@@ -59,6 +64,7 @@ dotnet test Browsingway.Tests -p:Platform=x64
 - **Security**: websites are untrusted. The renderer runs with reduced rights (`ReducedRights.cs`), remote debugging is only available in debug builds.
 - The plugin sends the complete state of all web contents to the renderer (`SyncWebContents`). Only things the user or another plugin does once are separate messages, e.g. reload.
 - Never wait for the renderer in the thread of the game.
+- The renderer is not trusted either: check everything the plugin reads from shared memory (`SharedFrameReader`).
 
 ## Code style
 

@@ -6,7 +6,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
 using System.Text.Json.Nodes;
-using TerraFX.Interop.Windows;
 
 namespace Browsingway.Services.PluginIpc;
 
@@ -44,7 +43,7 @@ internal sealed class PluginWebContentManager : IDisposable
 		if (_renderProcessManager.Rpc != null)
 		{
 			_renderProcessManager.Rpc.RendererReady += OnRendererReady;
-			_renderProcessManager.Rpc.UpdateTexture += OnUpdateTexture;
+			_renderProcessManager.Rpc.UpdateFrame += OnUpdateFrame;
 			_renderProcessManager.Rpc.SetCursor += OnSetCursor;
 			_renderProcessManager.Rpc.WebContentEvent += OnWebContentEvent;
 		}
@@ -60,7 +59,7 @@ internal sealed class PluginWebContentManager : IDisposable
 		if (_renderProcessManager.Rpc != null)
 		{
 			_renderProcessManager.Rpc.RendererReady -= OnRendererReady;
-			_renderProcessManager.Rpc.UpdateTexture -= OnUpdateTexture;
+			_renderProcessManager.Rpc.UpdateFrame -= OnUpdateFrame;
 			_renderProcessManager.Rpc.SetCursor -= OnSetCursor;
 			_renderProcessManager.Rpc.WebContentEvent -= OnWebContentEvent;
 		}
@@ -211,7 +210,7 @@ internal sealed class PluginWebContentManager : IDisposable
 		});
 	}
 
-	private void OnUpdateTexture(UpdateTextureMessage msg) => RunForWebContent(msg.Guid, webContent => webContent.SetTexture((HANDLE)msg.TextureHandle));
+	private void OnUpdateFrame(UpdateFrameMessage msg) => RunForWebContent(msg.Guid, webContent => webContent.SetTexture(msg));
 
 	private void OnSetCursor(SetCursorMessage msg) => RunForWebContent(msg.Guid, webContent => webContent.SetCursor(msg.Cursor));
 

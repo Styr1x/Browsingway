@@ -444,7 +444,7 @@ public sealed class PluginWebContentTests : UiTest
 		{
 			WaitUntil(() =>
 			{
-				ImGuiSharedTexture? texture = webContent.GetTexture();
+				ImGuiTexture? texture = webContent.GetTexture();
 				if (texture == null) return false;
 
 				uint pixel = Fixture.Graphics.ReadPixel(texture, 200, 200);

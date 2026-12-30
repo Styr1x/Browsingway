@@ -5,12 +5,19 @@ attribute "fs_serializer";
 namespace Browsingway.Common.Ipc;
 
 table RendererReadyMessage (fs_serializer) {
+    // The renderer has a graphics device
     HasDxSharedTexturesSupport : bool;
+    // Handle of a small shared texture. If the plugin can't open it, textures can't be shared on this system. 0 without a device.
+    ProbeTextureHandle : ulong;
 }
 
-table UpdateTextureMessage (fs_serializer) {
+table UpdateFrameMessage (fs_serializer) {
     Guid : [ubyte] (required);
-    TextureHandle : ulong;
+    // SharedTexture: handle of the texture. SharedMemory: handle of the memory in the renderer, the plugin has to duplicate it.
+    Handle : ulong;
+    Transport : FrameTransport;
+    // SharedMemory: has to match the ID in the memory. The handle may already belong to something else when the message arrives.
+    BufferId : ulong;
 }
 
 table SetCursorMessage (fs_serializer) {

@@ -31,6 +31,8 @@ table SyncWebContentsMessage (fs_serializer) {
     // Browser tabs may only open these sites if set, overlays are not affected
     RestrictSites: bool;
     AllowedSites: [string];
+    // For all web contents. A renderer without a graphics device always uses SharedMemory.
+    Transport: FrameTransport;
 }
 
 // Imperative actions (user-triggered, not state)

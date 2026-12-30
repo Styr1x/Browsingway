@@ -4,17 +4,13 @@ using CefSharp;
 using CefSharp.Enums;
 using CefSharp.OffScreen;
 using CefSharp.Structs;
-using TerraFX.Interop.DirectX;
-using TerraFX.Interop.Windows;
-using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Range = CefSharp.Structs.Range;
 using Size = System.Drawing.Size;
 
 namespace Browsingway.Renderer;
 
-internal unsafe class TextureRenderHandler : IRenderHandler
+internal unsafe class RenderHandler : IRenderHandler
 {
 	// CEF buffers are 32-bit BGRA
 	private const byte _bytesPerPixel = 4;
@@ -32,50 +28,28 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 	// Transparent background click-through state
 	private bool _cursorOnBackground;
 
-	private ConcurrentBag<IntPtr> _obsoleteTextures = [];
+	// Makes the frame data available to the plugin, a new one for every size
+	private FrameSink _sink;
+	private List<FrameSink> _obsoleteSinks = [];
+	private FrameTransport _transport;
 
 	private Rect _popupRect;
-	private ID3D11Texture2D* _popupTexture;
 	private bool _popupVisible;
 	private byte[] _popupBuffer = Array.Empty<byte>();
-	private ID3D11Texture2D* _sharedTexture;
+	private int _popupBufferHeight;
+	private int _popupBufferWidth;
 
-	private IntPtr _sharedTextureHandle = IntPtr.Zero;
-
-	// Set until the current shared texture got its first full paint
-	private bool _textureReadyPending = true;
-	private ID3D11Texture2D* _viewTexture;
+	// Set until the current sink got its first full paint
+	private bool _frameReadyPending = true;
 
 	// Chromium can still call us while or after the browser gets closed
 	private bool _isDisposed;
 
-	public TextureRenderHandler(Size size)
+	public RenderHandler(Size size, FrameTransport transport)
 	{
 		Size = size;
-		_sharedTexture = BuildViewTexture(size, true);
-		_viewTexture = BuildViewTexture(size, false);
-	}
-
-	public IntPtr SharedTextureHandle
-	{
-		get
-		{
-			if (_sharedTextureHandle == IntPtr.Zero)
-			{
-				IDXGIResource* resource;
-				Guid resourceGuid = typeof(IDXGIResource).GUID;
-				HRESULT hr = ((IUnknown*)_sharedTexture)->QueryInterface(&resourceGuid, (void**)&resource);
-				if (hr.SUCCEEDED)
-				{
-					HANDLE sharedHandle;
-					resource->GetSharedHandle(&sharedHandle);
-					_sharedTextureHandle = (IntPtr)sharedHandle.Value;
-					resource->Release();
-				}
-			}
-
-			return _sharedTextureHandle;
-		}
+		_transport = transport;
+		_sink = CreateSink();
 	}
 
 	public Size Size { get; private set; }
@@ -83,9 +57,9 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 	public event EventHandler<Cursor>? CursorChanged;
 
 	/// <summary>
-	/// Raised once a new shared texture has been painted. It is blank before that.
+	/// Raised once a new sink has its first complete frame, the plugin shows the old one until then.
 	/// </summary>
-	public event EventHandler<IntPtr>? TextureReady;
+	public event EventHandler<FrameSource>? FrameReady;
 
 	public void Dispose()
 	{
@@ -98,16 +72,10 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 			}
 
 			_isDisposed = true;
-			_sharedTexture->Release();
-			_viewTexture->Release();
-			if (_popupTexture != null)
+			_sink.Dispose();
+			foreach (FrameSink sink in _obsoleteSinks)
 			{
-				_popupTexture->Release();
-			}
-
-			foreach (IntPtr texturePtr in _obsoleteTextures)
-			{
-				((ID3D11Texture2D*)texturePtr)->Release();
+				sink.Dispose();
 			}
 		}
 	}
@@ -126,25 +94,13 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 
 	public void OnPaint(PaintElementType type, Rect dirtyRect, IntPtr buffer, int width, int height)
 	{
-		IntPtr readyHandle = IntPtr.Zero;
+		FrameSource? ready = null;
 
 		lock (_renderLock)
 		{
 			if (_isDisposed)
 			{
 				return;
-			}
-
-			ID3D11Texture2D* targetTexture = type switch
-			{
-				PaintElementType.View => _viewTexture,
-				PaintElementType.Popup => _popupTexture,
-				_ => throw new Exception($"Unknown paint type {type}")
-			};
-
-			if (targetTexture == null)
-			{
-				throw new Exception($"Target texture is null for paint type {type}");
 			}
 
 			// Calculate offset multipliers for the current buffer
@@ -154,109 +110,130 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 			// Only the changed part has to be converted, unless the buffer is new
 			Rect convertRect = dirtyRect;
 			byte[] pixels;
-			if (type == PaintElementType.View)
+			switch (type)
 			{
-				if (_alphaLookupBufferWidth != width || _alphaLookupBufferHeight != height)
-				{
-					_alphaLookupBuffer = new byte[depthPitch];
-					_alphaLookupBufferWidth = width;
-					_alphaLookupBufferHeight = height;
-					convertRect = new Rect(0, 0, width, height);
-				}
+				case PaintElementType.View:
+					if (_alphaLookupBufferWidth != width || _alphaLookupBufferHeight != height)
+					{
+						_alphaLookupBuffer = new byte[depthPitch];
+						_alphaLookupBufferWidth = width;
+						_alphaLookupBufferHeight = height;
+						convertRect = new Rect(0, 0, width, height);
+					}
 
-				pixels = _alphaLookupBuffer;
-			}
-			else
-			{
-				if (_popupBuffer.Length < depthPitch)
-				{
-					_popupBuffer = new byte[depthPitch];
-				}
+					pixels = _alphaLookupBuffer;
+					break;
+				case PaintElementType.Popup:
+					if (_popupBuffer.Length < depthPitch)
+					{
+						_popupBuffer = new byte[depthPitch];
+					}
 
-				pixels = _popupBuffer;
+					_popupBufferWidth = width;
+					_popupBufferHeight = height;
+					pixels = _popupBuffer;
+					break;
+				default:
+					throw new Exception($"Unknown paint type {type}");
 			}
 
 			ConvertToStraightAlpha(buffer, pixels, rowPitch, height, convertRect);
 
-			// Build the destination region for the dirty rect that we'll draw to
-			D3D11_TEXTURE2D_DESC texDesc;
-			targetTexture->GetDesc(&texDesc);
-
-			D3D11_BOX destinationBox = new()
+			_sink.Paint(type, dirtyRect, GetLayers());
+			if (type == PaintElementType.View)
 			{
-				top = (uint)Math.Min(dirtyRect.Y, (int)texDesc.Height),
-				bottom = (uint)Math.Min(dirtyRect.Y + dirtyRect.Height, (int)texDesc.Height),
-				left = (uint)Math.Min(dirtyRect.X, (int)texDesc.Width),
-				right = (uint)Math.Min(dirtyRect.X + dirtyRect.Width, (int)texDesc.Width),
-				front = 0,
-				back = 1
-			};
-
-			// Draw to the target
-			ID3D11DeviceContext* context;
-			DxHandler.Device->GetImmediateContext(&context);
-
-			fixed (byte* source = pixels)
-			{
-				context->UpdateSubresource(
-					(ID3D11Resource*)targetTexture,
-					0,
-					&destinationBox,
-					source + (dirtyRect.X * _bytesPerPixel) + (dirtyRect.Y * rowPitch),
-					(uint)rowPitch,
-					(uint)depthPitch);
+				ready = Announce();
 			}
 
-			// composite final picture
-			// draw view layer, first
-			context->CopySubresourceRegion(
-				(ID3D11Resource*)_sharedTexture,
-				0,
-				0,
-				0,
-				0,
-				(ID3D11Resource*)_viewTexture,
-				0,
-				null);
-
-			// draw popup layer if required
-			if (_popupVisible && _popupTexture != null)
+			// Rendering is complete, clean up any obsolete sinks
+			List<FrameSink> sinks = _obsoleteSinks;
+			_obsoleteSinks = [];
+			foreach (FrameSink sink in sinks)
 			{
-				Point popupPos = DpiScaling.ScaleScreenPoint(_popupRect.X, _popupRect.Y);
-				context->CopySubresourceRegion(
-					(ID3D11Resource*)_sharedTexture,
-					0,
-					(uint)popupPos.X,
-					(uint)popupPos.Y,
-					0,
-					(ID3D11Resource*)_popupTexture,
-					0,
-					null);
-			}
-
-			context->Flush();
-
-			if (_textureReadyPending && type == PaintElementType.View && CoversSharedTexture(width, height))
-			{
-				WaitForGpu(context);
-				_textureReadyPending = false;
-				readyHandle = SharedTextureHandle;
-			}
-
-			context->Release();
-
-			// Rendering is complete, clean up any obsolete textures
-			ConcurrentBag<IntPtr> textures = _obsoleteTextures;
-			_obsoleteTextures = new ConcurrentBag<IntPtr>();
-			foreach (IntPtr texPtr in textures)
-			{
-				((ID3D11Texture2D*)texPtr)->Release();
+				sink.Dispose();
 			}
 		}
 
-		if (readyHandle != IntPtr.Zero)
+		if (ready != null)
 		{
-			TextureReady?.Invoke(this, readyHandle);
+			FrameReady?.Invoke(this, ready.Value);
+		}
+	}
+
+	private PaintLayers GetLayers()
+	{
+		return new PaintLayers(_alphaLookupBuffer, _alphaLookupBufferWidth, _alphaLookupBufferHeight, _popupBuffer, _popupBufferWidth, _popupBufferHeight,
+			DpiScaling.ScaleScreenPoint(_popupRect.X, _popupRect.Y), _popupVisible);
+	}
+
+	/// <summary>
+	/// Gets what the plugin has to know about a new sink, once it has a complete frame.
+	/// </summary>
+	private FrameSource? Announce()
+	{
+		if (!_frameReadyPending || !CoversFrame(_alphaLookupBufferWidth, _alphaLookupBufferHeight))
+		{
+			return null;
+		}
+
+		_sink.WaitUntilVisible();
+		_frameReadyPending = false;
+		return _sink.Source;
+	}
+
+	private FrameSink CreateSink()
+	{
+		FrameSink sink = _transport == FrameTransport.SharedMemory ? new SharedMemorySink(Size) : new SharedTextureSink(Size);
+		if (_popupRect is { Width: > 0, Height: > 0 })
+		{
+			sink.SetPopupSize(new Size(_popupRect.Width, _popupRect.Height));
+		}
+
+		return sink;
+	}
+
+	private void ReplaceSink()
+	{
+		// The plugin shows the old one until the new one is painted
+		_obsoleteSinks.Add(_sink);
+		_sink = CreateSink();
+		_frameReadyPending = true;
+	}
+
+	/// <summary>
+	/// Changes how the frame data gets to the plugin. The page stays as it is.
+	/// </summary>
+	public void SetTransport(FrameTransport transport)
+	{
+		FrameSource? ready = null;
+
+		lock (_renderLock)
+		{
+			if (_isDisposed || transport == _transport)
+			{
+				return;
+			}
+
+			_transport = transport;
+			ReplaceSink();
+
+			// Chromium only paints again when the page changes
+			if (_alphaLookupBufferWidth > 0)
+			{
+				PaintLayers layers = GetLayers();
+				_sink.Paint(PaintElementType.View, new Rect(0, 0, layers.ViewWidth, layers.ViewHeight), layers);
+				if (_popupVisible && _popupBufferWidth > 0)
+				{
+					_sink.Paint(PaintElementType.Popup, new Rect(0, 0, layers.PopupWidth, layers.PopupHeight), layers);
+				}
+
+				ready = Announce();
+			}
+		}
+
+		if (ready != null)
+		{
+			FrameReady?.Invoke(this, ready.Value);
 		}
 	}
 
@@ -274,35 +251,12 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 	}
 
 	/// <summary>
-	/// Waits until the GPU has executed everything so far. Flush only submits the work, and the game's device is not
-	/// synchronized with ours: it could still see a blank texture.
-	/// </summary>
-	private static void WaitForGpu(ID3D11DeviceContext* context)
-	{
-		D3D11_QUERY_DESC desc = new() { Query = D3D11_QUERY.D3D11_QUERY_EVENT };
-		ID3D11Query* query;
-		if (DxHandler.Device->CreateQuery(&desc, &query).FAILED)
-		{
-			return;
-		}
-
-		context->End((ID3D11Asynchronous*)query);
-		Stopwatch stopwatch = Stopwatch.StartNew();
-		while (context->GetData((ID3D11Asynchronous*)query, null, 0, 0) == S.S_FALSE && stopwatch.ElapsedMilliseconds < 100)
-		{
-			Thread.Yield();
-		}
-
-		query->Release();
-	}
-
-	/// <summary>
-	/// Checks if a paint has the size of the current shared texture. Paints which were already on their way
+	/// Checks if a paint has the size of the current sink. Paints which were already on their way
 	/// during a resize still have the old size.
 	/// </summary>
-	private bool CoversSharedTexture(int width, int height)
+	private bool CoversFrame(int width, int height)
 	{
-		// DPI scaling rounds the view up to full logical pixels, so paints can be slightly larger than the texture
+		// DPI scaling rounds the view up to full logical pixels, so paints can be slightly larger than the frame
 		int tolerance = (int)Math.Ceiling(DpiScaling.GetDeviceScale());
 		Size size = Size;
 		return width >= size.Width - 1 && width <= size.Width + tolerance
@@ -311,7 +265,21 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 
 	public void OnPopupShow(bool show)
 	{
-		_popupVisible = show;
+		lock (_renderLock)
+		{
+			if (_isDisposed)
+			{
+				return;
+			}
+
+			_popupVisible = show;
+
+			// Take it out of the frame right away, it would stay until Chromium paints the page the next time
+			if (!show && _alphaLookupBufferWidth > 0)
+			{
+				_sink.Paint(PaintElementType.View, new Rect(), GetLayers());
+			}
+		}
 	}
 
 	public void OnPopupSize(Rect rect)
@@ -332,16 +300,10 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 					$"Trying to build popup layer ({_popupRect.Width}x{_popupRect.Height}) larger than primary surface ({Size.Width}x{Size.Height}).");
 			}
 
-			// Get a reference to the old _sharedTexture, we'll make sure to assign a new _sharedTexture before disposing the old one.
-			ID3D11Texture2D* oldTexture = _popupTexture;
-
-			// Build a _sharedTexture for the new sized popup
-			_popupTexture = BuildViewTexture(new Size(_popupRect.Width, _popupRect.Height), false);
-
-			if (oldTexture != null)
-			{
-				oldTexture->Release();
-			}
+			// Its old layer doesn't fit anymore
+			_popupBufferWidth = 0;
+			_popupBufferHeight = 0;
+			_sink.SetPopupSize(new Size(_popupRect.Width, _popupRect.Height));
 		}
 	}
 
@@ -393,18 +355,8 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 				return;
 			}
 
-			ID3D11Texture2D* oldTexture1 = _sharedTexture;
-			ID3D11Texture2D* oldTexture2 = _viewTexture;
-			_sharedTexture = BuildViewTexture(size, true);
-			_viewTexture = BuildViewTexture(size, false);
 			Size = size;
-			_obsoleteTextures.Add((IntPtr)oldTexture1);
-			_obsoleteTextures.Add((IntPtr)oldTexture2);
-
-			// Need to clear the cached handle value
-			// TODO: Maybe I should just avoid the lazy cache and do it eagerly on _sharedTexture build.
-			_sharedTextureHandle = IntPtr.Zero;
-			_textureReadyPending = true;
+			ReplaceSink();
 		}
 	}
 
@@ -429,33 +381,6 @@ internal unsafe class TextureRenderHandler : IRenderHandler
 			Console.WriteLine("Could not determine alpha value");
 			return 255;
 		}
-	}
-
-	private ID3D11Texture2D* BuildViewTexture(Size size, bool isShared)
-	{
-		// Build _sharedTexture. Most of these properties are defined to match how CEF exposes the render buffer.
-		D3D11_TEXTURE2D_DESC desc = new()
-		{
-			Width = (uint)size.Width,
-			Height = (uint)size.Height,
-			MipLevels = 1,
-			ArraySize = 1,
-			Format = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
-			SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
-			Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
-			BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE,
-			CPUAccessFlags = 0,
-			MiscFlags = isShared ? (uint)D3D11_RESOURCE_MISC_FLAG.D3D11_RESOURCE_MISC_SHARED : 0
-		};
-
-		ID3D11Texture2D* texture;
-		HRESULT hr = DxHandler.Device->CreateTexture2D(&desc, null, &texture);
-		if (hr.FAILED)
-		{
-			throw new Exception($"Failed to create texture: {hr}");
-		}
-
-		return texture;
 	}
 
 	public void SetMousePosition(int x, int y)

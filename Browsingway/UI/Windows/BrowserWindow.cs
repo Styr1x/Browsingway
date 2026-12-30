@@ -13,7 +13,6 @@ using Dalamud.Interface.Windowing;
 using Dalamud.Utility;
 using System.Diagnostics;
 using System.Numerics;
-using TerraFX.Interop.Windows;
 
 namespace Browsingway.UI.Windows;
 
@@ -28,7 +27,7 @@ internal sealed class BrowserTab
 	public string Name = "New Tab";
 	public string Url = "about:blank";
 	public string UrlInput = "about:blank";
-	public ImGuiSharedTexture? Texture;
+	public ImGuiTexture? Texture;
 	public ImGuiMouseCursor Cursor = ImGuiMouseCursor.Arrow;
 	public bool CaptureCursor;
 
@@ -102,7 +101,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		// Subscribe to texture and cursor updates
 		if (_renderProcessManager.Rpc != null)
 		{
-			_renderProcessManager.Rpc.UpdateTexture += OnUpdateTexture;
+			_renderProcessManager.Rpc.UpdateFrame += OnUpdateFrame;
 			_renderProcessManager.Rpc.SetCursor += OnSetCursor;
 			_renderProcessManager.Rpc.UrlChanged += OnUrlChanged;
 			_renderProcessManager.Rpc.OpenTab += OnOpenTab;
@@ -179,7 +178,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		// Unsubscribe from RPC events
 		if (_renderProcessManager.Rpc != null)
 		{
-			_renderProcessManager.Rpc.UpdateTexture -= OnUpdateTexture;
+			_renderProcessManager.Rpc.UpdateFrame -= OnUpdateFrame;
 			_renderProcessManager.Rpc.SetCursor -= OnSetCursor;
 			_renderProcessManager.Rpc.UrlChanged -= OnUrlChanged;
 			_renderProcessManager.Rpc.OpenTab -= OnOpenTab;
@@ -902,7 +901,7 @@ internal sealed class BrowserWindow : Window, IDisposable
 		}
 	}
 
-	private void OnUpdateTexture(UpdateTextureMessage msg)
+	private void OnUpdateFrame(UpdateFrameMessage msg)
 	{
 		_services.Framework.RunOnFrameworkThread(() =>
 		{
@@ -911,11 +910,11 @@ internal sealed class BrowserWindow : Window, IDisposable
 			if (tab == null) return;
 
 			// Create new texture first, only dispose old one on success
-			ImGuiSharedTexture? oldTexture = tab.Texture;
+			ImGuiTexture? oldTexture = tab.Texture;
 
 			try
 			{
-				tab.Texture = new ImGuiSharedTexture((HANDLE)msg.TextureHandle);
+				tab.Texture = _renderProcessManager.Textures.Create(msg);
 				oldTexture?.Dispose();
 			}
 			catch (Exception e)

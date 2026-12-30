@@ -22,14 +22,20 @@ public class RendererRpc(string name) : RpcBase(name)
 	public event Action<InsertTextMessage>? InsertText;
 
 	// Calls to plugin
-	public async Task RendererReady(bool bHasDxSharedTexturesSupport)
+	public async Task RendererReady(bool bHasDxSharedTexturesSupport, IntPtr probeTextureHandle)
 	{
-		await SendCall(new RpcCall() { RendererReady = new RendererReadyMessage() { HasDxSharedTexturesSupport = bHasDxSharedTexturesSupport } });
+		await SendCall(new RpcCall()
+		{
+			RendererReady = new RendererReadyMessage() { HasDxSharedTexturesSupport = bHasDxSharedTexturesSupport, ProbeTextureHandle = (ulong)probeTextureHandle }
+		});
 	}
 
-	public async Task UpdateTexture(Guid id, IntPtr textureHandle)
+	public async Task UpdateFrame(Guid id, IntPtr handle, FrameTransport transport = FrameTransport.SharedTexture, ulong bufferId = 0)
 	{
-		await SendCall(new RpcCall() { UpdateTexture = new UpdateTextureMessage() { Guid = id.ToByteArray(), TextureHandle = (ulong)textureHandle } });
+		await SendCall(new RpcCall()
+		{
+			UpdateFrame = new UpdateFrameMessage() { Guid = id.ToByteArray(), Handle = (ulong)handle, Transport = transport, BufferId = bufferId }
+		});
 	}
 
 	public async Task SetCursor(SetCursorMessage msg)

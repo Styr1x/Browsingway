@@ -333,7 +333,7 @@ internal sealed class PluginIpcService : IDisposable
 
 	private JsonObject GetTexture(PluginIpcRequest request, CallingPlugin caller)
 	{
-		ImGuiSharedTexture? texture = GetWebContent(request, caller).GetTexture();
+		ImGuiTexture? texture = GetWebContent(request, caller).GetTexture();
 		return new JsonObject
 		{
 			["texture"] = texture?.Id.Handle ?? 0,

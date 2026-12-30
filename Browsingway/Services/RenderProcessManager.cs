@@ -11,6 +11,9 @@ internal class RenderProcessManager : IDisposable
 	public event EventHandler? Crashed;
 	public BrowsingwayRpc? Rpc { get; private set; }
 
+	/// <summary>Creates the textures for the frame data of the render process.</summary>
+	public TextureFactory Textures { get; }
+
 	private readonly string _cacheDir;
 	private readonly FileStream? _cacheLock;
 	private readonly DependencyManager _dependencyManager;
@@ -63,6 +66,7 @@ internal class RenderProcessManager : IDisposable
 		Rpc = new BrowsingwayRpc(_ipcChannelName);
 
 		_process = SetupProcess();
+		Textures = new TextureFactory(_services.PluginLog, () => _process.Handle);
 	}
 
 	internal Process Process => _process;
